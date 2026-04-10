@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Asset Image Finder</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #181c27;
+    --surface2: #1e2333;
+    --border: #2a3045;
+    --accent: #4f8ef7;
+    --accent2: #38d9a9;
+    --warn: #f7a84f;
+    --danger: #f76f6f;
+    --text: #e8eaf0;
+    --muted: #6b7394;
+    --mono: 'DM Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  /* Header */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 20px 40px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .logo-mark {
+    width: 36px; height: 36px;
+    background: var(--accent);
+    border-radius: 8px;
+    display: grid; place-items: center;
+    font-size: 18px; font-weight: 800; color: #fff;
+    flex-shrink: 0;
+  }
+  header h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+  header p  { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+  /* Layout */
+  .main {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 40px 24px 80px;
+  }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px 32px;
+    margin-bottom: 24px;
+  }
+  .card-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-title::before {
+    content: '';
+    display: inline-block;
+    width: 3px; height: 14px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  /* Form elements */
+  label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 6px;
+    letter-spacing: 0.3px;
+  }
+  input[type="text"], input[type="password"], input[type="number"], select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 14px;
+    padding: 10px 14px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  input:focus, select:focus {
+    border-color: var(--accent);
+  }
+
+  .field { margin-bottom: 20px; }
+  .field-hint {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 5px;
+    font-family: var(--mono);
+  }
+
+  /* File drop zone */
+  .drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: 10px;
+    padding: 36px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+  }
+  .drop-zone:hover, .drop-zone.dragover {
+    border-color: var(--accent);
+    background: rgba(79,142,247,0.05);
+  }
+  .drop-zone input[type="file"] {
+    position: absolute; inset: 0;
+    opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .drop-icon { font-size: 32px; margin-bottom: 10px; }
+  .drop-label { font-size: 15px; font-weight: 600; color: var(--text); }
+  .drop-sub { font-size: 12px; color: var(--muted); margin-top: 4px; font-family: var(--mono); }
+  .drop-zone.has-file .drop-icon { color: var(--accent2); }
+  .drop-zone.has-file .drop-label { color: var(--accent2); }
+
+  /* Options row */
+  .options-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  /* Key visibility toggle */
+  .key-field { position: relative; }
+  .key-field input { padding-right: 44px; }
+  .toggle-vis {
+    position: absolute; right: 12px; top: 50%;
+    transform: translateY(-50%);
+    background: none; border: none;
+    color: var(--muted); cursor: pointer;
+    font-size: 16px; padding: 4px;
+    transition: color 0.15s;
+  }
+  .toggle-vis:hover { color: var(--text); }
+
+  /* Primary button */
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 13px 32px;
+    font-family: var(--sans);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+    width: 100%;
+    letter-spacing: 0.2px;
+  }
+  .btn-primary:hover { opacity: 0.9; }
+  .btn-primary:active { transform: scale(0.99); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-secondary {
+    background: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .btn-secondary:hover { background: var(--border); }
+
+  .btn-danger {
+    background: transparent;
+    color: var(--danger);
+    border: 1px solid var(--danger);
+    border-radius: 8px;
+    padding: 8px 18px;
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .btn-danger:hover { background: rgba(247,111,111,0.1); }
+
+  /* Progress section */
+  #progress-section { display: none; }
+
+  .progress-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  .status-badge {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-family: var(--mono);
+  }
+  .badge-running  { background: rgba(79,142,247,0.15); color: var(--accent); }
+  .badge-complete { background: rgba(56,217,169,0.15); color: var(--accent2); }
+  .badge-error    { background: rgba(247,111,111,0.15); color: var(--danger); }
+  .badge-cancelled{ background: rgba(107,115,148,0.15); color: var(--muted); }
+
+  .progress-bar-wrap {
+    background: var(--bg);
+    border-radius: 100px;
+    height: 6px;
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+  .progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 100px;
+    transition: width 0.4s ease;
+    width: 0%;
+  }
+  .progress-label {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: var(--mono);
+    margin-bottom: 16px;
+  }
+
+  /* Log */
+  .log-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    max-height: 180px;
+    overflow-y: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--muted);
+  }
+  .log-box .log-ok   { color: var(--accent2); }
+  .log-box .log-fail { color: var(--warn); }
+  .log-box .log-info { color: var(--muted); }
+
+  /* Results section */
+  #results-section { display: none; }
+
+  .results-summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .stat-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 20px;
+    text-align: center;
+  }
+  .stat-num {
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+  .stat-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    font-family: var(--mono);
+  }
+  .stat-found  .stat-num { color: var(--accent2); }
+  .stat-missed .stat-num { color: var(--warn); }
+  .stat-total  .stat-num { color: var(--accent); }
+
+  .download-row {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+
+  /* Image preview grid */
+  .preview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+  }
+  .preview-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    transition: border-color 0.15s;
+  }
+  .preview-card:hover { border-color: var(--accent); }
+  .preview-img-wrap {
+    width: 100%;
+    aspect-ratio: 4/3;
+    background: var(--surface2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .preview-img-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #fff;
+  }
+  .preview-no-img {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--mono);
+    text-align: center;
+    padding: 8px;
+  }
+  .preview-info {
+    padding: 10px 12px;
+  }
+  .preview-desc {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 2px;
+  }
+  .preview-mfr {
+    font-size: 10px;
+    color: var(--muted);
+    font-family: var(--mono);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .preview-status-found  { border-top: 2px solid var(--accent2); }
+  .preview-status-not_found { border-top: 2px solid var(--border); }
+
+  /* Error banner */
+  #error-banner {
+    display: none;
+    background: rgba(247,111,111,0.1);
+    border: 1px solid var(--danger);
+    border-radius: 8px;
+    color: var(--danger);
+    padding: 14px 18px;
+    font-size: 14px;
+    margin-bottom: 20px;
+    font-family: var(--mono);
+  }
+
+  /* Reset link */
+  .reset-link {
+    display: block;
+    text-align: center;
+    margin-top: 20px;
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+    text-decoration: underline;
+  }
+  .reset-link:hover { color: var(--text); }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+  .pulsing { animation: pulse 1.5s ease-in-out infinite; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-mark">A</div>
+  <div>
+    <h1>Asset Image Finder</h1>
+    <p>SAP-ready product images from your inventory CSV</p>
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- Error banner -->
+  <div id="error-banner"></div>
+
+  <!-- Setup form -->
+  <div id="setup-section">
+
+    <div class="card">
+      <div class="card-title">Upload your inventory</div>
+
+      <div class="field">
+        <label>CSV File</label>
+        <div class="drop-zone" id="drop-zone">
+          <input type="file" id="csv-input" accept=".csv">
+          <div class="drop-icon">📋</div>
+          <div class="drop-label">Drop your CSV here, or click to browse</div>
+          <div class="drop-sub">Must have "Short Description" and "Manufacturer" columns</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">API Configuration</div>
+
+      <div class="field">
+        <label>SerpAPI Key</label>
+        <div class="key-field">
+          <input type="password" id="api-key" placeholder="Paste your SerpAPI key here">
+          <button class="toggle-vis" onclick="toggleKeyVis()" title="Show/hide key">👁</button>
+        </div>
+        <div class="field-hint">Get a free key at serpapi.com — 250 searches/month free</div>
+      </div>
+
+      <div class="options-row">
+        <div class="field">
+          <label>Image candidates per asset</label>
+          <select id="max-candidates">
+            <option value="1">1 — fastest, uses least quota</option>
+            <option value="2">2 — balanced</option>
+            <option value="3" selected>3 — best results (default)</option>
+          </select>
+          <div class="field-hint">How many images to try per unique asset</div>
+        </div>
+        <div class="field">
+          <label>About your quota</label>
+          <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; font-size: 12px; font-family: var(--mono); color: var(--muted); line-height: 1.6;">
+            250 free searches/month<br>
+            Duplicates are skipped automatically<br>
+            Large CSVs may need multiple runs
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn-primary" id="start-btn" onclick="startJob()" disabled>
+      Find Images
+    </button>
+
+  </div>
+
+  <!-- Progress section -->
+  <div id="progress-section">
+    <div class="card">
+      <div class="progress-header">
+        <div class="card-title" style="margin-bottom:0">Running</div>
+        <div class="status-badge badge-running pulsing" id="status-badge">SEARCHING</div>
+      </div>
+
+      <div class="progress-bar-wrap">
+        <div class="progress-bar-fill" id="progress-bar"></div>
+      </div>
+      <div class="progress-label" id="progress-label">Starting...</div>
+
+      <div class="log-box" id="log-box"></div>
+
+      <div style="margin-top: 16px; text-align: right;">
+        <button class="btn-danger" onclick="cancelJob()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results section -->
+  <div id="results-section">
+    <div class="card">
+      <div class="card-title">Results</div>
+
+      <div class="results-summary">
+        <div class="stat-box stat-total">
+          <div class="stat-num" id="stat-total">—</div>
+          <div class="stat-label">Total Rows</div>
+        </div>
+        <div class="stat-box stat-found">
+          <div class="stat-num" id="stat-found">—</div>
+          <div class="stat-label">Images Found</div>
+        </div>
+        <div class="stat-box stat-missed">
+          <div class="stat-num" id="stat-missed">—</div>
+          <div class="stat-label">Not Found</div>
+        </div>
+      </div>
+
+      <div class="download-row">
+        <a class="btn-secondary" id="dl-csv" href="#" download>
+          ⬇ Download results.csv
+        </a>
+        <a class="btn-secondary" id="dl-images" href="#" download>
+          ⬇ Download images.zip
+        </a>
+      </div>
+
+      <div class="card-title">Image preview <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);font-size:11px">(first 50 rows)</span></div>
+      <div class="preview-grid" id="preview-grid"></div>
+
+      <span class="reset-link" onclick="resetApp()">← Start a new search</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let currentJobId = null;
+let pollInterval  = null;
+let lastLogCount  = 0;
+
+// File drop zone
+const dropZone  = document.getElementById('drop-zone');
+const csvInput  = document.getElementById('csv-input');
+const startBtn  = document.getElementById('start-btn');
+
+csvInput.addEventListener('change', () => {
+  if (csvInput.files[0]) {
+    dropZone.classList.add('has-file');
+    dropZone.querySelector('.drop-label').textContent = csvInput.files[0].name;
+    dropZone.querySelector('.drop-sub').textContent =
+      (csvInput.files[0].size / 1024).toFixed(1) + ' KB';
+    checkReady();
+  }
+});
+
+['dragover','dragenter'].forEach(e => dropZone.addEventListener(e, ev => {
+  ev.preventDefault(); dropZone.classList.add('dragover');
+}));
+['dragleave','drop'].forEach(e => dropZone.addEventListener(e, ev => {
+  ev.preventDefault(); dropZone.classList.remove('dragover');
+}));
+
+document.getElementById('api-key').addEventListener('input', checkReady);
+
+function checkReady() {
+  const hasKey  = document.getElementById('api-key').value.trim().length > 10;
+  const hasFile = csvInput.files && csvInput.files[0];
+  startBtn.disabled = !(hasKey && hasFile);
+}
+
+function toggleKeyVis() {
+  const inp = document.getElementById('api-key');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+}
+
+async function startJob() {
+  hideError();
+  const apiKey       = document.getElementById('api-key').value.trim();
+  const maxCandidates= document.getElementById('max-candidates').value;
+  const file         = csvInput.files[0];
+  if (!file || !apiKey) return;
+
+  const fd = new FormData();
+  fd.append('api_key', apiKey);
+  fd.append('max_candidates', maxCandidates);
+  fd.append('csv_file', file);
+
+  startBtn.disabled = true;
+  startBtn.textContent = 'Starting…';
+
+  const resp = await fetch('/start', { method: 'POST', body: fd });
+  const data = await resp.json();
+
+  if (data.error) {
+    showError(data.error);
+    startBtn.disabled = false;
+    startBtn.textContent = 'Find Images';
+    return;
+  }
+
+  currentJobId = data.job_id;
+  showSection('progress');
+  lastLogCount = 0;
+  pollInterval = setInterval(pollStatus, 1500);
+}
+
+async function pollStatus() {
+  if (!currentJobId) return;
+  const resp = await fetch(`/status/${currentJobId}`);
+  const job  = await resp.json();
+
+  // Update progress bar
+  const pct = job.total > 0 ? Math.round((job.processed / job.total) * 100) : 0;
+  document.getElementById('progress-bar').style.width = pct + '%';
+  document.getElementById('progress-label').textContent =
+    `${job.processed} of ${job.total} unique assets searched`;
+
+  // Append new log lines
+  const logBox = document.getElementById('log-box');
+  const newLines = (job.log || []).slice(lastLogCount);
+  newLines.forEach(line => {
+    const div = document.createElement('div');
+    if (line.includes('✓')) div.className = 'log-ok';
+    else if (line.includes('✗')) div.className = 'log-fail';
+    else div.className = 'log-info';
+    div.textContent = line;
+    logBox.appendChild(div);
+  });
+  if (newLines.length) logBox.scrollTop = logBox.scrollHeight;
+  lastLogCount = (job.log || []).length;
+
+  if (job.status === 'complete') {
+    clearInterval(pollInterval);
+    showResults(job);
+  } else if (job.status === 'error') {
+    clearInterval(pollInterval);
+    const badge = document.getElementById('status-badge');
+    badge.className = 'status-badge badge-error';
+    badge.classList.remove('pulsing');
+    badge.textContent = 'ERROR';
+    showError(job.error || 'An unknown error occurred.');
+  } else if (job.status === 'cancelled') {
+    clearInterval(pollInterval);
+    const badge = document.getElementById('status-badge');
+    badge.className = 'status-badge badge-cancelled';
+    badge.classList.remove('pulsing');
+    badge.textContent = 'CANCELLED';
+  }
+}
+
+function showResults(job) {
+  showSection('results');
+
+  document.getElementById('stat-total').textContent  = job.total_rows;
+  document.getElementById('stat-found').textContent  = job.found;
+  document.getElementById('stat-missed').textContent = job.total_rows - job.found;
+
+  document.getElementById('dl-csv').href    = `/download/csv/${currentJobId}`;
+  document.getElementById('dl-images').href = `/download/images/${currentJobId}`;
+
+  const grid = document.getElementById('preview-grid');
+  grid.innerHTML = '';
+  (job.preview || []).forEach(item => {
+    const card = document.createElement('div');
+    card.className = `preview-card preview-status-${item.status}`;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'preview-img-wrap';
+
+    if (item.status === 'found' && item.filename) {
+      const img = document.createElement('img');
+      img.src = `/image/${currentJobId}/${item.filename}`;
+      img.alt = item.description;
+      img.loading = 'lazy';
+      wrap.appendChild(img);
+    } else {
+      const ph = document.createElement('div');
+      ph.className = 'preview-no-img';
+      ph.textContent = 'No image found';
+      wrap.appendChild(ph);
+    }
+
+    const info = document.createElement('div');
+    info.className = 'preview-info';
+    info.innerHTML = `
+      <div class="preview-desc" title="${item.description}">${item.description || '—'}</div>
+      <div class="preview-mfr">${item.manufacturer || ''}</div>
+    `;
+
+    card.appendChild(wrap);
+    card.appendChild(info);
+    grid.appendChild(card);
+  });
+}
+
+async function cancelJob() {
+  if (!currentJobId) return;
+  await fetch(`/cancel/${currentJobId}`, { method: 'POST' });
+  clearInterval(pollInterval);
+}
+
+function resetApp() {
+  clearInterval(pollInterval);
+  currentJobId = null;
+  lastLogCount = 0;
+  csvInput.value = '';
+  dropZone.classList.remove('has-file');
+  dropZone.querySelector('.drop-label').textContent = 'Drop your CSV here, or click to browse';
+  dropZone.querySelector('.drop-sub').textContent   = 'Must have "Short Description" and "Manufacturer" columns';
+  document.getElementById('progress-bar').style.width = '0%';
+  document.getElementById('log-box').innerHTML = '';
+  document.getElementById('preview-grid').innerHTML = '';
+  startBtn.disabled = true;
+  startBtn.textContent = 'Find Images';
+  const badge = document.getElementById('status-badge');
+  badge.className = 'status-badge badge-running pulsing';
+  badge.textContent = 'SEARCHING';
+  showSection('setup');
+  hideError();
+}
+
+function showSection(name) {
+  document.getElementById('setup-section').style.display    = name === 'setup'    ? 'block' : 'none';
+  document.getElementById('progress-section').style.display = name === 'progress' ? 'block' : 'none';
+  document.getElementById('results-section').style.display  = name === 'results'  ? 'block' : 'none';
+}
+
+function showError(msg) {
+  const b = document.getElementById('error-banner');
+  b.textContent = '⚠ ' + msg;
+  b.style.display = 'block';
+}
+function hideError() {
+  document.getElementById('error-banner').style.display = 'none';
+}
+</script>
+</body>
+</html>
