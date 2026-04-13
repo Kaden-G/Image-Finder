@@ -1,0 +1,239 @@
+{
+  "tree": {
+    "name": "asset-image-finder",
+    "description": "Project root",
+    "children": [
+      {
+        "name": "output",
+        "description": "Project root",
+        "children": [
+          {
+            "name": "images",
+            "description": "Project root",
+            "files": [
+              {
+                "name": "0000_apricorn_aegis-padlock-usb-20-tb.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0001_apricorn_aegis-padlock-usb-20-tb.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0002_apricorn_aegis-padlock-usb-20-tb.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0003_fluke_cable-analyzer-module.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0004_fluke_cable-analyzer-module.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0005_cisco-systems-inc_cisco-catalyst-switch-3650-24-port-link.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0006_cisco-systems-inc_cisco-catalyst-switch-9300-24-port-data.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0007_cisco-systems-inc_cisco-catalyst-switch-9300-24-port-data.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0008_cisco-systems-inc_cisco-catalyst-switch-9300-48-port-data.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0009_cisco-systems-inc_cisco-catalyst-switch-9300-48-port-data.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0010_cisco-systems-inc_cisco-catalyst-switch-9300-48-port-data.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0011_cisco-systems-inc_cisco-catalyst-switch-9300-48-port-data.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0012_cisco-systems-inc_cisco-catalyst-switch-9300-48-port-data.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0013_cisco-systems-inc_cisco-catalyst-switch-9300-48-port-data.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0014_cisco-systems-inc_cisco-catalyst-switch-9300-48-port-data.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0015_cisco-systems-inc_cisco-catalyst-switch-9300-48-port-data.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0016_cisco-systems-inc_cisco-catalyst-switch-9300-48-port-data.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0017_cisco-systems-inc_cisco-catalyst-switch-c9300-48-port-data.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0018_cisco-systems-inc_cisco-catalyst-switch-3650-48-port-link.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              },
+              {
+                "name": "0019_cisco-systems-inc_cisco-catalyst-switch-3650-48-port-link.jpg",
+                "purpose": "Image asset",
+                "tags": []
+              }
+            ]
+          }
+        ],
+        "files": [
+          {
+            "name": "assets_with_images.xlsx",
+            "purpose": "—",
+            "tags": []
+          },
+          {
+            "name": "not_found.csv",
+            "purpose": "—",
+            "tags": []
+          },
+          {
+            "name": "progress.json",
+            "purpose": "JSON data: progress",
+            "tags": []
+          },
+          {
+            "name": "results.csv",
+            "purpose": "—",
+            "tags": []
+          },
+          {
+            "name": "run.log",
+            "purpose": "—",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "name": "templates",
+        "description": "Template files",
+        "files": [
+          {
+            "name": "index.html",
+            "purpose": "—",
+            "tags": []
+          }
+        ]
+      }
+    ],
+    "files": [
+      {
+        "name": ".env.example",
+        "purpose": "Template for required environment variables",
+        "tags": []
+      },
+      {
+        "name": "app.py",
+        "purpose": "Python module: app",
+        "tags": [
+          "python",
+          "flask"
+        ]
+      },
+      {
+        "name": "asset_image_finder.py",
+        "purpose": "Python module: asset_image_finder",
+        "tags": [
+          "python",
+          "logging"
+        ]
+      },
+      {
+        "name": "csv_to_xlsx.py",
+        "purpose": "Python module: csv_to_xlsx",
+        "tags": [
+          "python"
+        ]
+      },
+      {
+        "name": "image_handler.py",
+        "purpose": "Python module: image_handler",
+        "tags": [
+          "python",
+          "api",
+          "logging"
+        ]
+      },
+      {
+        "name": "Kaden_testPC_program.csv",
+        "purpose": "—",
+        "tags": []
+      },
+      {
+        "name": "README.md",
+        "purpose": "Project documentation and setup guide",
+        "tags": [
+          "docs"
+        ]
+      },
+      {
+        "name": "requirements.txt",
+        "purpose": "Python package dependencies",
+        "tags": []
+      },
+      {
+        "name": "searcher.py",
+        "purpose": "Python module: searcher",
+        "tags": [
+          "python",
+          "api",
+          "logging"
+        ]
+      }
+    ]
+  },
+  "basePath": "c:\\Users\\N7246G\\OneDrive - Lockheed Martin US\\Desktop\\asset-image-finder",
+  "readme": "# Asset Image Finder\n\nFinds and downloads SAP-ready product identification images from a CSV asset list.\n\n## Output Spec\n- Format: JPEG, quality 85\n- Dimensions: 800×600 px, white-padded, aspect ratio preserved\n- Color space: sRGB\n- Naming: `0042_cisco_catalyst-2960-switch.jpg`\n\n> **SAP note:** 800×600 (4:3) is the default. Verify your SAP instance's image field\n> constraints before bulk import — some modules use 1:1 square thumbnails or cap file size.\n> Adjust `quality=85` in `image_handler.py` if needed.\n\n## Setup\n\n### 1. Install dependencies\n```bash\npip install -r requirements.txt\n```\n\n### 2. Get a Google Custom Search API key (free, recommended)\n1. Go to https://console.cloud.google.com/apis/credentials → Create API Key\n2. Enable the **Custom Search API** at https://console.cloud.google.com/apis/library\n3. Go to https://programmablesearchengine.google.com/ → New Search Engine\n   - Set \"Search the entire web\" = ON\n   - Copy the Search Engine ID (CSE ID)\n4. Free tier: **100 queries/day** (~33 assets at 3 candidates each)\n\n### 3. Configure your .env\n```bash\ncp .env.example .env\n# Edit .env and fill in your keys\n```\n\n### 4. Prepare your CSV\nYour CSV must have at minimum these two columns (exact names):\n- `Short description`\n- `Manufacturer`\n\nAny other columns are passed through unchanged to `results.csv`.\n\n## Usage\n\n```bash\n# Basic run\npython asset_image_finder.py assets.csv\n\n# Custom output directory\npython asset_image_finder.py assets.csv --output ./my-output\n\n# Adjust rate",
+  "generatedAt": "2026-04-13T14:29:08.947Z",
+  "model": "claude-sonnet-4-20250514",
+  "hasSnippets": true,
+  "snippets": {
+    "asset-image-finder/.env.example": "# Google Custom Search API (preferred)\n# Get API key: https://console.cloud.google.com/apis/credentials\n# Get CSE ID: https://programmablesearchengine.google.com/\nGOOGLE_API_KEY=your_google_api_key_here\nGOOGLE_CSE_ID=your_custom_search_engine_id_here\n\n# SerpAPI (fallback - 100 free searches/month)\n# Get key: https://serpapi.com/\n# SERPAPI_KEY=your_serpapi_key_here",
+    "asset-image-finder/app.py": "#!/usr/bin/env python3\n\"\"\"\nAsset Image Finder — Web UI\nRun with: python app.py\nThen open http://localhost:5000 in your browser.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport re\nimport shutil\nimport sys\nimport threading\nimport time\nimport uuid\nimport zipfile\nfrom collections import defaultdict\nfrom datetime import datetime\nfrom pathlib import Path\n\nfrom flask import Flask, jsonify, render_template, request, send_file, session\n\n# Make sure sibling modules are importable\nsys.path.insert(0, str(Path(__file__).parent))\nfrom image_handler import download_image, make_filename, process_image\nfrom searcher import _build_queries, _should_reject\n\napp = Flask(__name__)\napp.secret_key = os.urandom(24)\n\nJOBS: dict[str, dict] = {}   # job_id -> job state\nJOBS_LOCK = threading.Lock()\n\nREQUIRED_COLUMNS = {'short description', 'manufacturer'}\n\n\n# ---------------------------------------------------------------------------\n# Helpers",
+    "asset-image-finder/asset_image_finder.py": "#!/usr/bin/env python3\n\"\"\"\nAsset Image Finder\nReads a CSV with 'Short description' and 'Manufacturer' columns,\nfinds and downloads SAP-ready product images for each asset.\n\"\"\"\n\nimport argparse\nimport csv\nimport json\nimport logging\nimport os\nimport re\nimport sys\nfrom pathlib import Path\n\nfrom dotenv import load_dotenv\nfrom tqdm import tqdm\n\nfrom image_handler import download_image, process_image, make_filename\nfrom searcher import find_image_candidates\n\nload_dotenv()\n\nREQUIRED_COLUMNS = {'short description', 'manufacturer'}\n\n\ndef setup_logging(output_dir: Path):\n    log_path = output_dir / 'run.log'\n    logging.basicConfig(\n        level=logging.INFO,\n        format='%(asctime)s [%(levelname)s] %(message)s',\n        handlers=[\n            logging.FileHandler(log_path),\n            logging.StreamHandler(sys.stdout),\n        ]\n    )\n\ndef load_progress(progress_file: Path) -> set:\n    if progress_file.exists():",
+    "asset-image-finder/csv_to_xlsx.py": "#!/usr/bin/env python3\r\n\"\"\"\r\ncsv_to_xlsx.py\r\nConverts results.csv + output/images/ into an Excel file\r\nwith images embedded in the last column of each row.\r\n\r\nUsage:\r\n    python csv_to_xlsx.py\r\n    python csv_to_xlsx.py --csv output/results.csv --images output/images --out output/assets_with_images.xlsx\r\n\"\"\"\r\n\r\nimport argparse\r\nimport csv\r\nfrom pathlib import Path\r\nfrom openpyxl import Workbook\r\nfrom openpyxl.drawing.image import Image as XLImage\r\nfrom openpyxl.styles import Font, PatternFill, Alignment, Border, Side\r\nfrom openpyxl.utils import get_column_letter\r\n\r\nROW_HEIGHT_PX = 120\r\nIMG_MAX_W = 160\r\nIMG_MAX_H = 110\r\n\r\n\r\ndef fit_image(img_path: Path, max_w: int, max_h: int) -> tuple[int, int]:\r\n    \"\"\"Return scaled (width, height) preserving aspect ratio.\"\"\"\r\n    from PIL import Image\r\n    with Image.open(img_path) as im:\r\n        w, h = im.size\r\n    ratio = min(max_w / w, max_h / h)\r\n    return int(w * ratio), int(h * ratio)\r\n\r\n\r\ndef main():\r\n    parser = argparse.ArgumentParser(description='Convert results CSV + images to Excel with embedded images.')\r\n    parser.add_argument('--csv',    default='output/results.csv',              help='Path to results.csv')\r\n    parser.add_argument('--images', default='output/images',                   help='Path to images folder')\r\n    parser.add_argument('--out',    default='output/assets_with_images.xlsx',  help='Output .xlsx path')\r\n    args = parser.parse_args()",
+    "asset-image-finder/image_handler.py": "import io\nimport re\nimport requests\nimport logging\nimport urllib3\nfrom PIL import Image\n\nurllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)\n\nlogger = logging.getLogger(__name__)\n\nMAGIC_BYTES = {\n    b'\\xff\\xd8\\xff': 'jpeg',\n    b'\\x89PNG': 'png',\n    b'GIF8': 'gif',\n    b'RIFF': 'webp',\n}\n\ndef is_image(data: bytes) -> bool:\n    for magic, _ in MAGIC_BYTES.items():\n        if data[:len(magic)] == magic:\n            return True\n    return False\n\ndef download_image(url: str, timeout: int = 10) -> bytes | None:\n    try:\n        resp = requests.get(url, timeout=timeout, verify=False, headers={\n            'User-Agent': 'Mozilla/5.0 (compatible; AssetImageFinder/1.0)'\n        })\n        resp.raise_for_status()\n        data = resp.content\n        if not is_image(data):\n            logger.warning(f\"URL did not return image content: {url}\")\n            return None\n        return data\n    except Exception as e:\n        logger.warning(f\"Failed to download {url}: {e}\")\n        return None\n\ndef process_image(raw_bytes: bytes, min_w: int = 400, min_h: int = 300) -> bytes:",
+    "asset-image-finder/README.md": "# Asset Image Finder\n\nFinds and downloads SAP-ready product identification images from a CSV asset list.\n\n## Output Spec\n- Format: JPEG, quality 85\n- Dimensions: 800×600 px, white-padded, aspect ratio preserved\n- Color space: sRGB\n- Naming: `0042_cisco_catalyst-2960-switch.jpg`\n\n> **SAP note:** 800×600 (4:3) is the default. Verify your SAP instance's image field\n> constraints before bulk import — some modules use 1:1 square thumbnails or cap file size.\n> Adjust `quality=85` in `image_handler.py` if needed.\n\n## Setup\n\n### 1. Install dependencies\n```bash\npip install -r requirements.txt\n```\n\n### 2. Get a Google Custom Search API key (free, recommended)\n1. Go to https://console.cloud.google.com/apis/credentials → Create API Key\n2. Enable the **Custom Search API** at https://console.cloud.google.com/apis/library\n3. Go to https://programmablesearchengine.google.com/ → New Search Engine\n   - Set \"Search the entire web\" = ON\n   - Copy the Search Engine ID (CSE ID)\n4. Free tier: **100 queries/day** (~33 assets at 3 candidates each)\n\n### 3. Configure your .env\n```bash\ncp .env.example .env\n# Edit .env and fill in your keys\n```\n\n### 4. Prepare your CSV\nYour CSV must have at minimum these two columns (exact names):\n- `Short description`\n- `Manufacturer`",
+    "asset-image-finder/requirements.txt": "requests==2.31.0\nPillow==10.3.0\npython-dotenv==1.0.1\ntqdm==4.66.4\nopenpyxl==3.1.2",
+    "asset-image-finder/searcher.py": "import os\nimport time\nimport logging\nimport requests\nimport urllib3\n\nurllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)\n\nlogger = logging.getLogger(__name__)\n\nREJECT_KEYWORDS = ['logo', 'icon', 'clip art', 'clipart', 'vector', 'diagram',\n                   'schematic', 'drawing', 'illustration', 'blueprint', 'chart']\n\ndef _should_reject(url: str, title: str) -> bool:\n    combined = (url + ' ' + title).lower()\n    return any(kw in combined for kw in REJECT_KEYWORDS)\n\ndef _build_queries(manufacturer: str, description: str) -> list[str]:\n    m, d = manufacturer.strip(), description.strip()\n    return [\n        f'\"{m} {d}\" product photo white background',\n        f'\"{m} {d}\" equipment',\n        f'{d} {m}',\n    ]\n\ndef search_google_cse(query: str, api_key: str, cse_id: str,\n                      max_results: int = 3) -> list[dict]:\n    url = \"https://www.googleapis.com/customsearch/v1\"\n    params = {\n        'key': api_key,\n        'cx': cse_id,\n        'q': query,\n        'searchType': 'image',\n        'num': max_results,\n        'imgSize': 'medium',\n        'imgType': 'photo',\n    }\n    try:\n        resp = requests.get(url, params=params, timeout=10, verify=False)\n        resp.raise_for_status()"
+  },
+  "plainEnglish": true
+}
