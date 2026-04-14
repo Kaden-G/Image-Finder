@@ -10,19 +10,17 @@ import csv
 import json
 import logging
 import os
-import re
 import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
 from tqdm import tqdm
 
+from common import clean_manufacturer, load_csv_from_path
 from image_handler import download_image, process_image, make_filename
 from searcher import find_image_candidates
 
 load_dotenv()
-
-REQUIRED_COLUMNS = {'short description', 'manufacturer'}
 
 
 def setup_logging(output_dir: Path):
@@ -46,39 +44,20 @@ def save_progress(progress_file: Path, completed: set):
     with open(progress_file, 'w') as f:
         json.dump({'completed_indices': sorted(completed)}, f)
 
-def clean_manufacturer(value: str) -> str:
-    """Strip internal codes like 'CISCO SYSTEMS INC. - 0GX96' -> 'CISCO SYSTEMS INC.'"""
-    value = value.strip()
-    value = re.sub(r'\s*-\s*[A-Z0-9]{4,}$', '', value).strip()
-    return value
-
-def load_csv(input_path: Path) -> list[dict]:
-    """Read CSV and return rows with all keys lowercased, values stripped."""
-    with open(input_path, newline='', encoding='utf-8-sig') as f:
+def load_previous_results(results_path: Path) -> dict[int, dict]:
+    """Load previously saved results.csv into a dict keyed by row index."""
+    if not results_path.exists():
+        return {}
+    previous = {}
+    with open(results_path, newline='', encoding='utf-8') as f:
         reader = csv.DictReader(f)
-        # Read fieldnames before consuming reader
-        raw_fieldnames = reader.fieldnames or []
-        clean_fieldnames = [f.strip().lstrip('\ufeff').lower() for f in raw_fieldnames]
-
-        missing = [c for c in REQUIRED_COLUMNS if c not in clean_fieldnames]
-        if missing:
-            print(f"Error: CSV missing required columns: {missing}")
-            print(f"Found columns: {clean_fieldnames}")
-            sys.exit(1)
-
-        rows = []
         for row in reader:
-            clean_row = {
-                k.strip().lstrip('\ufeff').lower(): v.strip()
-                for k, v in row.items()
-            }
-            rows.append(clean_row)
-
-    if not rows:
-        print("Error: CSV is empty")
-        sys.exit(1)
-
-    return rows
+            filename = row.get('image_filename', '')
+            # Extract row index from filename prefix (e.g. "0042_...")
+            if filename and filename.split('_')[0].isdigit():
+                idx = int(filename.split('_')[0])
+                previous[idx] = row
+    return previous
 
 def process_asset(row_index: int, manufacturer: str, description: str,
                   images_dir: Path, max_candidates: int, delay: float) -> dict:
@@ -170,20 +149,23 @@ def main():
         print(f"Error: input file not found: {input_path}")
         sys.exit(1)
 
-    rows = load_csv(input_path)
+    rows, fieldnames = load_csv_from_path(input_path)
     logger.info(f"Loaded {len(rows)} rows from {input_path}")
 
     progress_file = output_dir / 'progress.json'
     completed = load_progress(progress_file) if args.resume else set()
-    if completed:
-        logger.info(f"Resuming: {len(completed)} rows already completed")
 
     results_path = output_dir / 'results.csv'
     not_found_path = output_dir / 'not_found.csv'
 
-    original_fields = list(rows[0].keys())
+    # When resuming, load previous results so we can produce a complete output
+    previous_results = {}
+    if args.resume and completed:
+        logger.info(f"Resuming: {len(completed)} rows already completed")
+        previous_results = load_previous_results(results_path)
+
     extra_fields = ['image_filename', 'image_url', 'search_query', 'status']
-    all_fields = original_fields + extra_fields
+    all_fields = fieldnames + [f for f in extra_fields if f not in fieldnames]
 
     all_results = []
     not_found_results = []
@@ -200,6 +182,14 @@ def main():
 
         if i in completed:
             logger.info(f"Row {i}: already completed, skipping")
+            # Include previous result in output so the CSV is complete
+            if i in previous_results:
+                all_results.append(previous_results[i])
+            else:
+                result_row = dict(row)
+                result_row.update({'image_filename': '', 'image_url': '',
+                                   'search_query': '', 'status': 'skipped_resume'})
+                all_results.append(result_row)
             continue
 
         result_row = dict(row)

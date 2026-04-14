@@ -1,14 +1,14 @@
 # Asset Image Finder
 
-Finds and downloads SAP-ready product identification images from a CSV asset list.
+Finds and downloads SAP-ready product identification images from a CSV asset list. Available as a CLI tool or a web UI.
 
 ## Output Spec
 - Format: JPEG, quality 85
-- Dimensions: 800×600 px, white-padded, aspect ratio preserved
+- Dimensions: 800x600 px, white-padded, aspect ratio preserved
 - Color space: sRGB
 - Naming: `0042_cisco_catalyst-2960-switch.jpg`
 
-> **SAP note:** 800×600 (4:3) is the default. Verify your SAP instance's image field
+> **SAP note:** 800x600 (4:3) is the default. Verify your SAP instance's image field
 > constraints before bulk import — some modules use 1:1 square thumbnails or cap file size.
 > Adjust `quality=85` in `image_handler.py` if needed.
 
@@ -19,13 +19,21 @@ Finds and downloads SAP-ready product identification images from a CSV asset lis
 pip install -r requirements.txt
 ```
 
-### 2. Get a Google Custom Search API key (free, recommended)
+### 2. Get a search API key
+
+**Option A — Google Custom Search API (free, recommended)**
 1. Go to https://console.cloud.google.com/apis/credentials → Create API Key
 2. Enable the **Custom Search API** at https://console.cloud.google.com/apis/library
 3. Go to https://programmablesearchengine.google.com/ → New Search Engine
    - Set "Search the entire web" = ON
    - Copy the Search Engine ID (CSE ID)
 4. Free tier: **100 queries/day** (~33 assets at 3 candidates each)
+
+**Option B — SerpAPI (fallback)**
+1. Get a key at https://serpapi.com/
+2. Free tier: **100 searches/month**
+
+If both are configured, Google CSE takes priority.
 
 ### 3. Configure your .env
 ```bash
@@ -42,6 +50,8 @@ Any other columns are passed through unchanged to `results.csv`.
 
 ## Usage
 
+### CLI
+
 ```bash
 # Basic run
 python asset_image_finder.py assets.csv
@@ -57,6 +67,24 @@ python asset_image_finder.py assets.csv --resume
 
 # Dry run — print queries only, no downloads
 python asset_image_finder.py assets.csv --dry-run
+```
+
+### Web UI
+
+```bash
+python app.py
+# Open http://localhost:5000 in your browser
+```
+
+The web UI supports drag-and-drop CSV upload, live progress tracking, image preview, and bulk download of results as CSV or ZIP. You can provide an API key in the form or configure it in `.env`.
+
+### Excel Export
+
+After a CLI run, convert results into an Excel file with embedded image thumbnails:
+
+```bash
+python csv_to_xlsx.py
+python csv_to_xlsx.py --csv output/results.csv --images output/images --out output/assets_with_images.xlsx
 ```
 
 ## Output Files
@@ -79,9 +107,15 @@ Google CSE free tier = 100 queries/day. Planning guide:
 | 50 | 2 | ~100 |
 | 100 | 1 | ~100 |
 
-Use `--resume` to continue across days. The tool checkpoints after every row.
+Use `--resume` to continue across days. The tool checkpoints after every row and produces a complete `results.csv` on each run, including previously completed rows.
 
-## Fallback: SerpAPI
+## Project Structure
 
-If you prefer SerpAPI, uncomment `SERPAPI_KEY` in `.env`. Free tier: 100 searches/month.
-The tool auto-detects which API is configured; Google CSE takes priority if both are set.
+| File | Purpose |
+|---|---|
+| `common.py` | Shared utilities — CSV loading, manufacturer cleaning, deduplication |
+| `searcher.py` | Search API abstraction (Google CSE + SerpAPI) |
+| `image_handler.py` | Image download, validation, and SAP-ready processing |
+| `asset_image_finder.py` | CLI entry point |
+| `app.py` | Flask web UI |
+| `csv_to_xlsx.py` | Excel export with embedded images |

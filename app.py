@@ -7,117 +7,53 @@ Then open http://localhost:5000 in your browser.
 
 import csv
 import io
-import json
 import os
-import re
 import shutil
 import sys
 import threading
-import time
 import uuid
 import zipfile
-from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request, send_file, session
+from flask import Flask, jsonify, render_template, request, send_file
 
 # Make sure sibling modules are importable
 sys.path.insert(0, str(Path(__file__).parent))
+from common import clean_manufacturer, load_csv_from_bytes, deduplicate
 from image_handler import download_image, make_filename, process_image
-from searcher import _build_queries, _should_reject
+from searcher import find_image_candidates
+
+from dotenv import load_dotenv
+load_dotenv()
 
 app = Flask(__name__)
 app.secret_key = os.urandom(24)
 
 JOBS: dict[str, dict] = {}   # job_id -> job state
 JOBS_LOCK = threading.Lock()
-
-REQUIRED_COLUMNS = {'short description', 'manufacturer'}
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-def clean_manufacturer(value: str) -> str:
-    value = value.strip()
-    value = re.sub(r'\s*-\s*[A-Z0-9]{4,}$', '', value).strip()
-    return value
-
-
-def load_csv_bytes(data: bytes) -> tuple[list[dict], list[str]]:
-    text = data.decode('utf-8-sig')
-    reader = csv.DictReader(io.StringIO(text))
-    raw_fieldnames = reader.fieldnames or []
-    clean_fieldnames = [f.strip().lstrip('\ufeff').lower() for f in raw_fieldnames]
-    missing = [c for c in REQUIRED_COLUMNS if c not in clean_fieldnames]
-    if missing:
-        raise ValueError(f"CSV missing required columns: {missing}. Found: {clean_fieldnames}")
-    rows = []
-    for row in reader:
-        clean_row = {k.strip().lstrip('\ufeff').lower(): v.strip() for k, v in row.items()}
-        rows.append(clean_row)
-    return rows, clean_fieldnames
-
-
-def deduplicate(rows):
-    key_to_indices = defaultdict(list)
-    key_to_asset = {}
-    for i, row in enumerate(rows):
-        mfr = clean_manufacturer(row.get('manufacturer', ''))
-        desc = row.get('short description', '').strip()
-        key = f"{mfr.lower()}|||{desc.lower()}"
-        key_to_indices[key].append(i)
-        if key not in key_to_asset:
-            key_to_asset[key] = (mfr, desc)
-    unique = [(k, key_to_asset[k][0], key_to_asset[k][1]) for k in key_to_asset]
-    return unique, dict(key_to_indices)
-
-
-def search_serpapi_web(query: str, api_key: str, max_results: int = 3) -> list[dict]:
-    import requests as req
-    import urllib3
-    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-    url = "https://serpapi.com/search"
-    params = {'api_key': api_key, 'engine': 'google_images', 'q': query, 'num': max_results}
-    try:
-        resp = req.get(url, params=params, timeout=15, verify=False)
-        resp.raise_for_status()
-        items = resp.json().get('images_results', [])[:max_results]
-        return [{
-            'url': item.get('original', ''),
-            'title': item.get('title', ''),
-            'width': item.get('original_width', 0),
-            'height': item.get('original_height', 0),
-        } for item in items]
-    except Exception as e:
-        return []
-
-
-def find_candidates(mfr, desc, api_key, max_candidates=3):
-    queries = _build_queries(mfr, desc)
-    results = []
-    for query in queries:
-        results = search_serpapi_web(query, api_key, max_candidates * 2)
-        time.sleep(0.5)
-        filtered = [
-            r for r in results
-            if not _should_reject(r['url'], r['title'])
-            and r.get('width', 0) >= 400
-            and r.get('height', 0) >= 300
-        ]
-        if filtered:
-            return filtered[:max_candidates], query
-    return results[:max_candidates], queries[-1]
+MAX_JOBS = 20  # keep at most this many completed jobs in memory
 
 
 # ---------------------------------------------------------------------------
 # Background job runner
 # ---------------------------------------------------------------------------
 
+def _cleanup_old_jobs():
+    """Remove oldest completed/cancelled/error jobs when we exceed MAX_JOBS."""
+    with JOBS_LOCK:
+        finished = [(jid, j) for jid, j in JOBS.items()
+                     if j.get('status') in ('complete', 'error', 'cancelled')]
+        if len(finished) <= MAX_JOBS:
+            return
+        # Sort by completion order (oldest first) and remove excess
+        to_remove = finished[:len(finished) - MAX_JOBS]
+        for jid, _ in to_remove:
+            del JOBS[jid]
+
+
 def run_job(job_id: str, rows: list[dict], fieldnames: list[str],
-            api_key: str, max_candidates: int, images_dir: Path):
+            max_candidates: int, images_dir: Path):
 
     def log(msg):
         with JOBS_LOCK:
@@ -146,7 +82,9 @@ def run_job(job_id: str, rows: list[dict], fieldnames: list[str],
                     return
 
             log(f"Searching: {mfr} — {desc}")
-            candidates, query_used = find_candidates(mfr, desc, api_key, max_candidates)
+            candidates, query_used = find_image_candidates(
+                mfr, desc, max_candidates=max_candidates, delay=0.5
+            )
 
             result = {
                 'image_filename': '',
@@ -244,6 +182,8 @@ def run_job(job_id: str, rows: list[dict], fieldnames: list[str],
     except Exception as e:
         log(f"Fatal error: {e}")
         update(status='error', error=str(e))
+    finally:
+        _cleanup_old_jobs()
 
 
 # ---------------------------------------------------------------------------
@@ -261,13 +201,21 @@ def start_job():
     max_candidates = int(request.form.get('max_candidates', 3))
     csv_file = request.files.get('csv_file')
 
-    if not api_key:
-        return jsonify({'error': 'SerpAPI key is required.'}), 400
     if not csv_file:
         return jsonify({'error': 'Please upload a CSV file.'}), 400
 
+    # Allow API key from form or fall back to env vars (searcher.py checks env)
+    if api_key:
+        os.environ['SERPAPI_KEY'] = api_key
+
+    # Verify at least one search API is configured
+    has_google = os.getenv('GOOGLE_API_KEY') and os.getenv('GOOGLE_CSE_ID')
+    has_serp = os.getenv('SERPAPI_KEY')
+    if not has_google and not has_serp:
+        return jsonify({'error': 'No search API configured. Provide a SerpAPI key or set GOOGLE_API_KEY + GOOGLE_CSE_ID in .env.'}), 400
+
     try:
-        rows, fieldnames = load_csv_bytes(csv_file.read())
+        rows, fieldnames = load_csv_from_bytes(csv_file.read())
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
     except Exception as e:
@@ -292,7 +240,7 @@ def start_job():
 
     thread = threading.Thread(
         target=run_job,
-        args=(job_id, rows, fieldnames, api_key, max_candidates, images_dir),
+        args=(job_id, rows, fieldnames, max_candidates, images_dir),
         daemon=True,
     )
     thread.start()
@@ -351,13 +299,15 @@ def serve_image(job_id, filename):
     images_dir = job.get('images_dir')
     if not images_dir:
         return 'Not found', 404
-    path = Path(images_dir) / filename
-    if not path.exists():
+    safe_dir = Path(images_dir).resolve()
+    path = (safe_dir / filename).resolve()
+    # Prevent path traversal — resolved path must stay inside images_dir
+    if not path.is_relative_to(safe_dir) or not path.exists():
         return 'Not found', 404
     return send_file(str(path), mimetype='image/jpeg')
 
 
 if __name__ == '__main__':
     print("\n  Asset Image Finder")
-    print("  Open http://localhost:5000 in your browser\n")
-    app.run(debug=False, port=5000)
+    print("  Open http://localhost:5050 in your browser\n")
+    app.run(debug=False, port=5050)

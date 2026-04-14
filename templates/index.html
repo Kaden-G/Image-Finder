@@ -684,10 +684,15 @@ function showResults(job) {
 
     const info = document.createElement('div');
     info.className = 'preview-info';
-    info.innerHTML = `
-      <div class="preview-desc" title="${item.description}">${item.description || '—'}</div>
-      <div class="preview-mfr">${item.manufacturer || ''}</div>
-    `;
+    const descDiv = document.createElement('div');
+    descDiv.className = 'preview-desc';
+    descDiv.title = item.description || '';
+    descDiv.textContent = item.description || '—';
+    const mfrDiv = document.createElement('div');
+    mfrDiv.className = 'preview-mfr';
+    mfrDiv.textContent = item.manufacturer || '';
+    info.appendChild(descDiv);
+    info.appendChild(mfrDiv);
 
     card.appendChild(wrap);
     card.appendChild(info);
