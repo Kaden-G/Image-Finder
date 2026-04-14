@@ -608,7 +608,7 @@ async function startJob() {
 
 async function pollStatus() {
   if (!currentJobId) return;
-  const resp = await fetch(`/status/${currentJobId}`);
+  const resp = await fetch(`/status/${currentJobId}?since=${lastLogCount}`);
   const job  = await resp.json();
 
   // Update progress bar
@@ -617,19 +617,19 @@ async function pollStatus() {
   document.getElementById('progress-label').textContent =
     `${job.processed} of ${job.total} unique assets searched`;
 
-  // Append new log lines
+  // Append only new log lines (server already sliced for us)
   const logBox = document.getElementById('log-box');
-  const newLines = (job.log || []).slice(lastLogCount);
-  newLines.forEach(line => {
+  (job.log || []).forEach(line => {
     const div = document.createElement('div');
     if (line.includes('✓')) div.className = 'log-ok';
     else if (line.includes('✗')) div.className = 'log-fail';
+    else if (line.includes('⚠')) div.className = 'log-fail';
     else div.className = 'log-info';
     div.textContent = line;
     logBox.appendChild(div);
   });
-  if (newLines.length) logBox.scrollTop = logBox.scrollHeight;
-  lastLogCount = (job.log || []).length;
+  if (job.log && job.log.length) logBox.scrollTop = logBox.scrollHeight;
+  lastLogCount = job.log_offset || lastLogCount;
 
   if (job.status === 'complete') {
     clearInterval(pollInterval);

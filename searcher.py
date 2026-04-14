@@ -8,6 +8,9 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 logger = logging.getLogger(__name__)
 
+_session = requests.Session()
+_session.verify = False
+
 REJECT_KEYWORDS = ['logo', 'icon', 'clip art', 'clipart', 'vector', 'diagram',
                    'schematic', 'drawing', 'illustration', 'blueprint', 'chart']
 
@@ -36,7 +39,14 @@ def search_google_cse(query: str, api_key: str, cse_id: str,
         'imgType': 'photo',
     }
     try:
-        resp = requests.get(url, params=params, timeout=10, verify=False)
+        resp = _session.get(url, params=params, timeout=10)
+        if resp.status_code == 403:
+            error_detail = resp.json().get('error', {}).get('message', resp.text[:200])
+            logger.error(f"Google CSE auth/quota error (403): {error_detail}")
+            raise EnvironmentError(f"Google CSE API returned 403: {error_detail}")
+        if resp.status_code == 429:
+            logger.error("Google CSE rate limit exceeded (429). Wait or reduce --max-candidates.")
+            raise EnvironmentError("Google CSE daily quota exceeded.")
         resp.raise_for_status()
         items = resp.json().get('items', [])
         results = []
@@ -49,8 +59,16 @@ def search_google_cse(query: str, api_key: str, cse_id: str,
                 'height': image_info.get('height', 0),
             })
         return results
+    except EnvironmentError:
+        raise
+    except requests.exceptions.Timeout:
+        logger.warning(f"Google CSE request timed out for query: {query}")
+        return []
+    except requests.exceptions.ConnectionError as e:
+        logger.warning(f"Google CSE connection error: {e}")
+        return []
     except Exception as e:
-        logger.warning(f"Google CSE search failed: {e}")
+        logger.warning(f"Google CSE search failed ({type(e).__name__}): {e}")
         return []
 
 def search_serpapi(query: str, api_key: str, max_results: int = 3) -> list[dict]:
@@ -62,7 +80,13 @@ def search_serpapi(query: str, api_key: str, max_results: int = 3) -> list[dict]
         'num': max_results,
     }
     try:
-        resp = requests.get(url, params=params, timeout=10, verify=False)
+        resp = _session.get(url, params=params, timeout=10)
+        if resp.status_code == 401:
+            logger.error("SerpAPI key is invalid (401). Check your SERPAPI_KEY.")
+            raise EnvironmentError("SerpAPI returned 401: invalid API key.")
+        if resp.status_code == 429:
+            logger.error("SerpAPI rate limit exceeded (429). You may have hit your monthly quota.")
+            raise EnvironmentError("SerpAPI monthly quota exceeded.")
         resp.raise_for_status()
         items = resp.json().get('images_results', [])[:max_results]
         results = []
@@ -74,8 +98,16 @@ def search_serpapi(query: str, api_key: str, max_results: int = 3) -> list[dict]
                 'height': item.get('original_height', 0),
             })
         return results
+    except EnvironmentError:
+        raise
+    except requests.exceptions.Timeout:
+        logger.warning(f"SerpAPI request timed out for query: {query}")
+        return []
+    except requests.exceptions.ConnectionError as e:
+        logger.warning(f"SerpAPI connection error: {e}")
+        return []
     except Exception as e:
-        logger.warning(f"SerpAPI search failed: {e}")
+        logger.warning(f"SerpAPI search failed ({type(e).__name__}): {e}")
         return []
 
 def find_image_candidates(manufacturer: str, description: str,
@@ -97,14 +129,12 @@ def find_image_candidates(manufacturer: str, description: str,
 
     queries = _build_queries(manufacturer, description)
 
-    for query in queries:
+    for i, query in enumerate(queries):
         logger.info(f"Searching: {query}")
         if google_key and google_cse:
             results = search_google_cse(query, google_key, google_cse, max_candidates * 2)
         else:
             results = search_serpapi(query, serp_key, max_candidates * 2)
-
-        time.sleep(delay)
 
         # Filter obvious rejects and minimum size
         filtered = [
@@ -116,6 +146,10 @@ def find_image_candidates(manufacturer: str, description: str,
 
         if filtered:
             return filtered[:max_candidates], query
+
+        # Rate-limit between queries, but not after the last one
+        if i < len(queries) - 1:
+            time.sleep(delay)
 
     # Last resort: return unfiltered from final query
     return results[:max_candidates] if results else [], queries[-1]

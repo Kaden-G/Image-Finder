@@ -2,7 +2,7 @@
 """
 Asset Image Finder — Web UI
 Run with: python app.py
-Then open http://localhost:5000 in your browser.
+Then open http://localhost:5050 in your browser.
 """
 
 import csv
@@ -10,6 +10,7 @@ import io
 import os
 import shutil
 import sys
+import tempfile
 import threading
 import uuid
 import zipfile
@@ -20,12 +21,15 @@ from flask import Flask, jsonify, render_template, request, send_file
 
 # Make sure sibling modules are importable
 sys.path.insert(0, str(Path(__file__).parent))
+from cache import ImageCache
 from common import clean_manufacturer, load_csv_from_bytes, deduplicate
 from image_handler import download_image, make_filename, process_image
 from searcher import find_image_candidates
 
 from dotenv import load_dotenv
 load_dotenv()
+
+_image_cache = ImageCache()
 
 app = Flask(__name__)
 app.secret_key = os.urandom(24)
@@ -46,7 +50,6 @@ def _cleanup_old_jobs():
                      if j.get('status') in ('complete', 'error', 'cancelled')]
         if len(finished) <= MAX_JOBS:
             return
-        # Sort by completion order (oldest first) and remove excess
         to_remove = finished[:len(finished) - MAX_JOBS]
         for jid, _ in to_remove:
             del JOBS[jid]
@@ -81,10 +84,36 @@ def run_job(job_id: str, rows: list[dict], fieldnames: list[str],
                     update(status='cancelled')
                     return
 
+            # Check persistent cache first
+            first_row_idx = key_to_indices[cache_key][0]
+            hit = _image_cache.lookup(mfr, desc)
+            if hit:
+                filename = make_filename(first_row_idx, mfr, desc, total_rows)
+                dest = images_dir / filename
+                shutil.copy2(hit['cached_image_path'], dest)
+                result = {
+                    'image_filename': filename,
+                    'image_url': hit['image_url'],
+                    'search_query': hit['search_query'],
+                    'status': 'found',
+                }
+                log(f"  ✓ Cache hit for {desc}")
+                search_cache[cache_key] = result
+                update(processed=idx + 1)
+                continue
+
             log(f"Searching: {mfr} — {desc}")
-            candidates, query_used = find_image_candidates(
-                mfr, desc, max_candidates=max_candidates, delay=0.5
-            )
+            try:
+                candidates, query_used = find_image_candidates(
+                    mfr, desc, max_candidates=max_candidates, delay=0.5
+                )
+            except EnvironmentError as e:
+                log(f"  ✗ API error: {e}")
+                update(status='error', error=str(e))
+                return
+            except Exception as e:
+                log(f"  ✗ Search failed: {e}")
+                candidates, query_used = [], ''
 
             result = {
                 'image_filename': '',
@@ -94,7 +123,6 @@ def run_job(job_id: str, rows: list[dict], fieldnames: list[str],
             }
 
             # Try each candidate
-            first_row_idx = key_to_indices[cache_key][0]
             for candidate in candidates:
                 url = candidate.get('url', '')
                 if not url:
@@ -104,9 +132,13 @@ def run_job(job_id: str, rows: list[dict], fieldnames: list[str],
                     continue
                 try:
                     processed = process_image(raw)
-                except Exception:
+                except ValueError as e:
+                    log(f"  ⚠ Image rejected ({e}), trying next")
                     continue
-                filename = make_filename(first_row_idx, mfr, desc)
+                except Exception as e:
+                    log(f"  ⚠ Image processing error ({type(e).__name__}: {e}), trying next")
+                    continue
+                filename = make_filename(first_row_idx, mfr, desc, total_rows)
                 dest = images_dir / filename
                 with open(dest, 'wb') as f:
                     f.write(processed)
@@ -116,6 +148,7 @@ def run_job(job_id: str, rows: list[dict], fieldnames: list[str],
                     'search_query': query_used,
                     'status': 'found',
                 }
+                _image_cache.store(mfr, desc, dest, url, query_used)
                 log(f"  ✓ Found image for {desc}")
                 break
             else:
@@ -138,7 +171,7 @@ def run_job(job_id: str, rows: list[dict], fieldnames: list[str],
 
             if cached.get('status') == 'found':
                 src_filename = cached['image_filename']
-                new_filename = make_filename(i, mfr, desc)
+                new_filename = make_filename(i, mfr, desc, total_rows)
                 src_path = images_dir / src_filename
                 dst_path = images_dir / new_filename
                 if src_path.exists() and not dst_path.exists():
@@ -204,11 +237,9 @@ def start_job():
     if not csv_file:
         return jsonify({'error': 'Please upload a CSV file.'}), 400
 
-    # Allow API key from form or fall back to env vars (searcher.py checks env)
     if api_key:
         os.environ['SERPAPI_KEY'] = api_key
 
-    # Verify at least one search API is configured
     has_google = os.getenv('GOOGLE_API_KEY') and os.getenv('GOOGLE_CSE_ID')
     has_serp = os.getenv('SERPAPI_KEY')
     if not has_google and not has_serp:
@@ -250,11 +281,18 @@ def start_job():
 
 @app.route('/status/<job_id>')
 def job_status(job_id):
+    since = request.args.get('since', 0, type=int)
     with JOBS_LOCK:
         job = JOBS.get(job_id)
     if not job:
         return jsonify({'error': 'Job not found'}), 404
-    return jsonify(job)
+
+    # Send only new log lines since the client's last poll
+    response = dict(job)
+    full_log = response.get('log', [])
+    response['log'] = full_log[since:]
+    response['log_offset'] = len(full_log)
+    return jsonify(response)
 
 
 @app.route('/cancel/<job_id>', methods=['POST'])
@@ -283,13 +321,19 @@ def download_images(job_id):
     if not images_dir or not Path(images_dir).exists():
         return 'Images not found', 404
 
-    zip_buf = io.BytesIO()
-    with zipfile.ZipFile(zip_buf, 'w', zipfile.ZIP_DEFLATED) as zf:
-        for img in Path(images_dir).glob('*.jpg'):
-            zf.write(img, img.name)
-    zip_buf.seek(0)
-    return send_file(zip_buf, as_attachment=True, download_name='images.zip',
-                     mimetype='application/zip')
+    # Write ZIP to a temp file instead of RAM
+    tmp = tempfile.NamedTemporaryFile(suffix='.zip', delete=False)
+    try:
+        with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for img in Path(images_dir).glob('*.jpg'):
+                zf.write(img, img.name)
+        tmp.close()
+        return send_file(tmp.name, as_attachment=True, download_name='images.zip',
+                         mimetype='application/zip')
+    except Exception:
+        tmp.close()
+        os.unlink(tmp.name)
+        raise
 
 
 @app.route('/image/<job_id>/<filename>')
@@ -301,7 +345,6 @@ def serve_image(job_id, filename):
         return 'Not found', 404
     safe_dir = Path(images_dir).resolve()
     path = (safe_dir / filename).resolve()
-    # Prevent path traversal — resolved path must stay inside images_dir
     if not path.is_relative_to(safe_dir) or not path.exists():
         return 'Not found', 404
     return send_file(str(path), mimetype='image/jpeg')
