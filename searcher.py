@@ -14,6 +14,9 @@ _session.verify = False
 REJECT_KEYWORDS = ['logo', 'icon', 'clip art', 'clipart', 'vector', 'diagram',
                    'schematic', 'drawing', 'illustration', 'blueprint', 'chart']
 
+def _valid_key(val):
+    return bool(val and 'your_' not in val.lower())
+
 def _should_reject(url: str, title: str) -> bool:
     combined = (url + ' ' + title).lower()
     return any(kw in combined for kw in REJECT_KEYWORDS)
@@ -39,7 +42,7 @@ def search_google_cse(query: str, api_key: str, cse_id: str,
         'imgType': 'photo',
     }
     try:
-        resp = _session.get(url, params=params, timeout=10)
+        resp = _session.get(url, params=params, timeout=30)
         if resp.status_code == 403:
             error_detail = resp.json().get('error', {}).get('message', resp.text[:200])
             logger.error(f"Google CSE auth/quota error (403): {error_detail}")
@@ -71,7 +74,8 @@ def search_google_cse(query: str, api_key: str, cse_id: str,
         logger.warning(f"Google CSE search failed ({type(e).__name__}): {e}")
         return []
 
-def search_serpapi(query: str, api_key: str, max_results: int = 3) -> list[dict]:
+def search_serpapi(query: str, api_key: str, max_results: int = 3,
+                   retries: int = 3, backoff: float = 2.0) -> list[dict]:
     url = "https://serpapi.com/search"
     params = {
         'api_key': api_key,
@@ -79,36 +83,44 @@ def search_serpapi(query: str, api_key: str, max_results: int = 3) -> list[dict]
         'q': query,
         'num': max_results,
     }
-    try:
-        resp = _session.get(url, params=params, timeout=10)
-        if resp.status_code == 401:
-            logger.error("SerpAPI key is invalid (401). Check your SERPAPI_KEY.")
-            raise EnvironmentError("SerpAPI returned 401: invalid API key.")
-        if resp.status_code == 429:
-            logger.error("SerpAPI rate limit exceeded (429). You may have hit your monthly quota.")
-            raise EnvironmentError("SerpAPI monthly quota exceeded.")
-        resp.raise_for_status()
-        items = resp.json().get('images_results', [])[:max_results]
-        results = []
-        for item in items:
-            results.append({
-                'url': item.get('original', ''),
-                'title': item.get('title', ''),
-                'width': item.get('original_width', 0),
-                'height': item.get('original_height', 0),
-            })
-        return results
-    except EnvironmentError:
-        raise
-    except requests.exceptions.Timeout:
-        logger.warning(f"SerpAPI request timed out for query: {query}")
-        return []
-    except requests.exceptions.ConnectionError as e:
-        logger.warning(f"SerpAPI connection error: {e}")
-        return []
-    except Exception as e:
-        logger.warning(f"SerpAPI search failed ({type(e).__name__}): {e}")
-        return []
+    for attempt in range(1, retries + 1):
+        try:
+            resp = _session.get(url, params=params, timeout=30)
+            if resp.status_code == 401:
+                logger.error("SerpAPI key is invalid (401). Check your SERPAPI_KEY.")
+                raise EnvironmentError("SerpAPI returned 401: invalid API key.")
+            if resp.status_code == 429:
+                logger.error("SerpAPI rate limit exceeded (429). You may have hit your monthly quota.")
+                raise EnvironmentError("SerpAPI monthly quota exceeded.")
+            resp.raise_for_status()
+            items = resp.json().get('images_results', [])[:max_results]
+            results = []
+            for item in items:
+                results.append({
+                    'url': item.get('original', ''),
+                    'title': item.get('title', ''),
+                    'width': item.get('original_width', 0),
+                    'height': item.get('original_height', 0),
+                })
+            return results
+        except EnvironmentError:
+            raise  # don't retry auth/quota errors
+        except requests.exceptions.Timeout:
+            logger.warning(f"SerpAPI timeout on attempt {attempt}/{retries} for query: {query}")
+            if attempt < retries:
+                time.sleep(backoff * attempt)  # 2s, 4s, 6s
+            else:
+                logger.error(f"SerpAPI gave up after {retries} attempts: {query}")
+                return []
+        except requests.exceptions.ConnectionError as e:
+            logger.warning(f"SerpAPI connection error on attempt {attempt}/{retries}: {e}")
+            if attempt < retries:
+                time.sleep(backoff * attempt)
+            else:
+                return []
+        except Exception as e:
+            logger.warning(f"SerpAPI search failed ({type(e).__name__}): {e}")
+            return []
 
 def find_image_candidates(manufacturer: str, description: str,
                           max_candidates: int = 3,
@@ -121,7 +133,10 @@ def find_image_candidates(manufacturer: str, description: str,
     google_cse = os.getenv('GOOGLE_CSE_ID')
     serp_key = os.getenv('SERPAPI_KEY')
 
-    if not (google_key and google_cse) and not serp_key:
+    has_google = _valid_key(google_key) and _valid_key(google_cse)
+    has_serp = _valid_key(serp_key)
+
+    if not has_google and not has_serp:
         raise EnvironmentError(
             "No search API configured. Set GOOGLE_API_KEY + GOOGLE_CSE_ID "
             "or SERPAPI_KEY in your .env file."
@@ -131,7 +146,7 @@ def find_image_candidates(manufacturer: str, description: str,
 
     for i, query in enumerate(queries):
         logger.info(f"Searching: {query}")
-        if google_key and google_cse:
+        if has_google:
             results = search_google_cse(query, google_key, google_cse, max_candidates * 2)
         else:
             results = search_serpapi(query, serp_key, max_candidates * 2)

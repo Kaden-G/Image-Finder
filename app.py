@@ -227,6 +227,9 @@ def run_job(job_id: str, rows: list[dict], fieldnames: list[str],
 def index():
     return render_template('index.html')
 
+def valid_key(val):
+    return bool(val and 'your_' not in val.lower())
+
 
 @app.route('/start', methods=['POST'])
 def start_job():
@@ -240,8 +243,8 @@ def start_job():
     if api_key:
         os.environ['SERPAPI_KEY'] = api_key
 
-    has_google = os.getenv('GOOGLE_API_KEY') and os.getenv('GOOGLE_CSE_ID')
-    has_serp = os.getenv('SERPAPI_KEY')
+    has_google = valid_key(os.getenv('GOOGLE_API_KEY')) and valid_key(os.getenv('GOOGLE_CSE_ID'))
+    has_serp = valid_key(os.getenv('SERPAPI_KEY'))
     if not has_google and not has_serp:
         return jsonify({'error': 'No search API configured. Provide a SerpAPI key or set GOOGLE_API_KEY + GOOGLE_CSE_ID in .env.'}), 400
 

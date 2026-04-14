@@ -236,3 +236,4 @@
 2026-04-10 08:25:58,958 [INFO] Results: output\results.csv
 2026-04-10 08:25:58,959 [INFO] Not found: output\not_found.csv (0 rows)
 2026-04-10 08:25:58,961 [INFO] Images: output\images
+2026-04-14 09:13:31,596 [INFO] Image cache: 21 items, 0.5 MB
