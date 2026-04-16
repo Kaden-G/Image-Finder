@@ -4,3 +4,9 @@ cache/
 __pycache__/
 *.pyc
 *.zip
+
+# Inventory data — do not commit real asset lists
+*.csv
+*.xlsx
+*.xls
+!/.env.example

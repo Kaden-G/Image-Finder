@@ -56,7 +56,10 @@ def _cleanup_old_jobs():
 
 
 def run_job(job_id: str, rows: list[dict], fieldnames: list[str],
-            max_candidates: int, images_dir: Path):
+            max_candidates: int, images_dir: Path,
+            serp_key: str | None = None,
+            google_key: str | None = None,
+            google_cse: str | None = None):
 
     def log(msg):
         with JOBS_LOCK:
@@ -105,7 +108,8 @@ def run_job(job_id: str, rows: list[dict], fieldnames: list[str],
             log(f"Searching: {mfr} — {desc}")
             try:
                 candidates, query_used = find_image_candidates(
-                    mfr, desc, max_candidates=max_candidates, delay=0.5
+                    mfr, desc, max_candidates=max_candidates, delay=0.5,
+                    serp_key=serp_key, google_key=google_key, google_cse=google_cse,
                 )
             except EnvironmentError as e:
                 log(f"  ✗ API error: {e}")
@@ -240,11 +244,15 @@ def start_job():
     if not csv_file:
         return jsonify({'error': 'Please upload a CSV file.'}), 400
 
-    if api_key:
-        os.environ['SERPAPI_KEY'] = api_key
+    # Resolve credentials per-request — never write user-supplied keys to
+    # os.environ, since that would leak them to concurrent jobs.
+    google_key = os.getenv('GOOGLE_API_KEY') if valid_key(os.getenv('GOOGLE_API_KEY')) else None
+    google_cse = os.getenv('GOOGLE_CSE_ID') if valid_key(os.getenv('GOOGLE_CSE_ID')) else None
+    env_serp = os.getenv('SERPAPI_KEY') if valid_key(os.getenv('SERPAPI_KEY')) else None
+    serp_key = api_key if valid_key(api_key) else env_serp
 
-    has_google = valid_key(os.getenv('GOOGLE_API_KEY')) and valid_key(os.getenv('GOOGLE_CSE_ID'))
-    has_serp = valid_key(os.getenv('SERPAPI_KEY'))
+    has_google = bool(google_key and google_cse)
+    has_serp = bool(serp_key)
     if not has_google and not has_serp:
         return jsonify({'error': 'No search API configured. Provide a SerpAPI key or set GOOGLE_API_KEY + GOOGLE_CSE_ID in .env.'}), 400
 
@@ -275,6 +283,7 @@ def start_job():
     thread = threading.Thread(
         target=run_job,
         args=(job_id, rows, fieldnames, max_candidates, images_dir),
+        kwargs={'serp_key': serp_key, 'google_key': google_key, 'google_cse': google_cse},
         daemon=True,
     )
     thread.start()
