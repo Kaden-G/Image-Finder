@@ -22,23 +22,47 @@ MAGIC_BYTES = {
     b'RIFF': 'webp',
 }
 
+MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB hard cap on downloaded image size
+
 def is_image(data: bytes) -> bool:
     for magic, _ in MAGIC_BYTES.items():
         if data[:len(magic)] == magic:
             return True
+    # RIFF containers must also have "WEBP" at bytes 8-12 to be a real webp
+    # (otherwise they could be .wav / .avi). The simple prefix check above
+    # is kept for speed; this is the stricter follow-up.
+    if data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        return True
     return False
 
-def download_image(url: str, timeout: int = 10) -> bytes | None:
+def download_image(url: str, timeout: int = 10,
+                   max_bytes: int = MAX_IMAGE_BYTES) -> bytes | None:
     try:
-        resp = _session.get(url, timeout=timeout)
-        if resp.status_code == 404:
-            logger.warning(f"Image not found (404): {url}")
-            return None
-        if resp.status_code == 403:
-            logger.warning(f"Image access denied (403): {url}")
-            return None
-        resp.raise_for_status()
-        data = resp.content
+        with _session.get(url, timeout=timeout, stream=True) as resp:
+            if resp.status_code == 404:
+                logger.warning(f"Image not found (404): {url}")
+                return None
+            if resp.status_code == 403:
+                logger.warning(f"Image access denied (403): {url}")
+                return None
+            resp.raise_for_status()
+
+            # Reject early if the server advertises an oversized body
+            cl = resp.headers.get('Content-Length')
+            if cl and cl.isdigit() and int(cl) > max_bytes:
+                logger.warning(f"Image exceeds size cap ({cl} > {max_bytes} bytes): {url}")
+                return None
+
+            buf = bytearray()
+            for chunk in resp.iter_content(chunk_size=64 * 1024):
+                if not chunk:
+                    continue
+                buf.extend(chunk)
+                if len(buf) > max_bytes:
+                    logger.warning(f"Image exceeds size cap while streaming ({max_bytes} bytes): {url}")
+                    return None
+
+        data = bytes(buf)
         if len(data) < 100:
             logger.warning(f"Response too small ({len(data)} bytes), likely not an image: {url}")
             return None

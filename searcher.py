@@ -124,14 +124,20 @@ def search_serpapi(query: str, api_key: str, max_results: int = 3,
 
 def find_image_candidates(manufacturer: str, description: str,
                           max_candidates: int = 3,
-                          delay: float = 1.0) -> tuple[list[dict], str]:
+                          delay: float = 1.0,
+                          google_key: str | None = None,
+                          google_cse: str | None = None,
+                          serp_key: str | None = None) -> tuple[list[dict], str]:
     """
     Returns (candidates, query_used).
     Tries each query strategy in order until candidates are found.
+    Credentials default to env vars when not passed — callers that receive
+    user-supplied keys (e.g. the web UI) should pass them explicitly instead
+    of mutating os.environ, which would leak across concurrent jobs.
     """
-    google_key = os.getenv('GOOGLE_API_KEY')
-    google_cse = os.getenv('GOOGLE_CSE_ID')
-    serp_key = os.getenv('SERPAPI_KEY')
+    google_key = google_key or os.getenv('GOOGLE_API_KEY')
+    google_cse = google_cse or os.getenv('GOOGLE_CSE_ID')
+    serp_key = serp_key or os.getenv('SERPAPI_KEY')
 
     has_google = _valid_key(google_key) and _valid_key(google_cse)
     has_serp = _valid_key(serp_key)
