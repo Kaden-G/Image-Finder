@@ -17,7 +17,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request, send_file
+from flask import Flask, after_this_request, jsonify, render_template, request, send_file
 
 # Make sure sibling modules are importable
 sys.path.insert(0, str(Path(__file__).parent))
@@ -33,10 +33,18 @@ _image_cache = ImageCache()
 
 app = Flask(__name__)
 app.secret_key = os.urandom(24)
+# Cap uploads at 50 MB. A typical 10K-row asset CSV is ~5 MB, so this is a
+# generous ceiling that still prevents OOM from an accidental 500 MB upload.
+app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 
 JOBS: dict[str, dict] = {}   # job_id -> job state
 JOBS_LOCK = threading.Lock()
 MAX_JOBS = 20  # keep at most this many completed jobs in memory
+
+
+@app.errorhandler(413)
+def _request_too_large(e):
+    return jsonify({'error': 'Upload too large (50 MB max). Split your CSV into smaller files.'}), 413
 
 
 # ---------------------------------------------------------------------------
@@ -57,6 +65,7 @@ def _cleanup_old_jobs():
 
 def run_job(job_id: str, rows: list[dict], fieldnames: list[str],
             max_candidates: int, images_dir: Path,
+            provider: str = 'serp',
             serp_key: str | None = None,
             google_key: str | None = None,
             google_cse: str | None = None):
@@ -109,7 +118,10 @@ def run_job(job_id: str, rows: list[dict], fieldnames: list[str],
             try:
                 candidates, query_used = find_image_candidates(
                     mfr, desc, max_candidates=max_candidates, delay=0.5,
-                    serp_key=serp_key, google_key=google_key, google_cse=google_cse,
+                    serp_key=serp_key,
+                    google_key=google_key,
+                    google_cse=google_cse,
+                    prefer=provider,
                 )
             except EnvironmentError as e:
                 log(f"  ✗ API error: {e}")
@@ -235,26 +247,49 @@ def valid_key(val):
     return bool(val and 'your_' not in val.lower())
 
 
+@app.route('/keys-configured')
+def keys_configured():
+    """Tell the frontend whether any search API keys are already set server-side.
+    Used so users who configured .env don't have to paste a key in the UI."""
+    has_google = valid_key(os.getenv('GOOGLE_API_KEY')) and valid_key(os.getenv('GOOGLE_CSE_ID'))
+    has_serp = valid_key(os.getenv('SERPAPI_KEY'))
+    return jsonify({
+        'google': has_google,
+        'serp': has_serp,
+        'any': has_google or has_serp,
+    })
+
+
 @app.route('/start', methods=['POST'])
 def start_job():
-    api_key = request.form.get('api_key', '').strip()
+    provider = request.form.get('api_provider', 'serp').strip().lower()
+    if provider not in ('serp', 'google'):
+        return jsonify({'error': f'Unknown provider: {provider}'}), 400
+
+    serp_key   = request.form.get('serp_key', '').strip()
+    google_key = request.form.get('google_key', '').strip()
+    google_cse = request.form.get('google_cse', '').strip()
     max_candidates = int(request.form.get('max_candidates', 3))
     csv_file = request.files.get('csv_file')
 
     if not csv_file:
         return jsonify({'error': 'Please upload a CSV file.'}), 400
 
-    # Resolve credentials per-request — never write user-supplied keys to
-    # os.environ, since that would leak them to concurrent jobs.
-    google_key = os.getenv('GOOGLE_API_KEY') if valid_key(os.getenv('GOOGLE_API_KEY')) else None
-    google_cse = os.getenv('GOOGLE_CSE_ID') if valid_key(os.getenv('GOOGLE_CSE_ID')) else None
-    env_serp = os.getenv('SERPAPI_KEY') if valid_key(os.getenv('SERPAPI_KEY')) else None
-    serp_key = api_key if valid_key(api_key) else env_serp
+    # Resolve whether the selected provider has usable credentials, either from
+    # the form or the .env. We do NOT mutate os.environ — keys are passed per-job
+    # so concurrent users can't clobber each other's credentials.
+    env_google_key = os.getenv('GOOGLE_API_KEY')
+    env_google_cse = os.getenv('GOOGLE_CSE_ID')
+    env_serp_key   = os.getenv('SERPAPI_KEY')
 
-    has_google = bool(google_key and google_cse)
-    has_serp = bool(serp_key)
-    if not has_google and not has_serp:
-        return jsonify({'error': 'No search API configured. Provide a SerpAPI key or set GOOGLE_API_KEY + GOOGLE_CSE_ID in .env.'}), 400
+    if provider == 'serp':
+        if not valid_key(serp_key) and not valid_key(env_serp_key):
+            return jsonify({'error': 'SerpAPI requires an API key. Paste one in the form or set SERPAPI_KEY in .env.'}), 400
+    else:  # google
+        effective_key = google_key if valid_key(google_key) else env_google_key
+        effective_cse = google_cse if valid_key(google_cse) else env_google_cse
+        if not valid_key(effective_key) or not valid_key(effective_cse):
+            return jsonify({'error': 'Google Custom Search requires both an API key and a Custom Search Engine ID. Paste them in the form or set GOOGLE_API_KEY + GOOGLE_CSE_ID in .env.'}), 400
 
     try:
         rows, fieldnames = load_csv_from_bytes(csv_file.read())
@@ -283,7 +318,12 @@ def start_job():
     thread = threading.Thread(
         target=run_job,
         args=(job_id, rows, fieldnames, max_candidates, images_dir),
-        kwargs={'serp_key': serp_key, 'google_key': google_key, 'google_cse': google_cse},
+        kwargs={
+            'provider':   provider,
+            'serp_key':   serp_key   if valid_key(serp_key)   else None,
+            'google_key': google_key if valid_key(google_key) else None,
+            'google_cse': google_cse if valid_key(google_cse) else None,
+        },
         daemon=True,
     )
     thread.start()
@@ -333,19 +373,35 @@ def download_images(job_id):
     if not images_dir or not Path(images_dir).exists():
         return 'Images not found', 404
 
-    # Write ZIP to a temp file instead of RAM
+    # Write ZIP to a temp file instead of RAM (streaming keeps us safe on
+    # 10K-image exports that would otherwise blow the heap).
     tmp = tempfile.NamedTemporaryFile(suffix='.zip', delete=False)
+    tmp_name = tmp.name
     try:
         with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as zf:
             for img in Path(images_dir).glob('*.jpg'):
                 zf.write(img, img.name)
         tmp.close()
-        return send_file(tmp.name, as_attachment=True, download_name='images.zip',
-                         mimetype='application/zip')
     except Exception:
         tmp.close()
-        os.unlink(tmp.name)
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
         raise
+
+    # Remove the temp ZIP after the response is fully sent so we don't leak
+    # disk space on repeated downloads.
+    @after_this_request
+    def _cleanup_zip(response):
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass  # may be briefly held by Windows; OS will reclaim
+        return response
+
+    return send_file(tmp_name, as_attachment=True, download_name='images.zip',
+                     mimetype='application/zip')
 
 
 @app.route('/image/<job_id>/<filename>')

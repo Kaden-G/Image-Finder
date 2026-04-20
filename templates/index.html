@@ -441,12 +441,39 @@
       <div class="card-title">API Configuration</div>
 
       <div class="field">
-        <label>SerpAPI Key</label>
-        <div class="key-field">
-          <input type="password" id="api-key" placeholder="Paste your SerpAPI key here">
-          <button class="toggle-vis" onclick="toggleKeyVis()" title="Show/hide key">👁</button>
+        <label>Search provider</label>
+        <select id="api-provider">
+          <option value="serp">SerpAPI — easier signup</option>
+          <option value="google">Google Custom Search — more free quota</option>
+        </select>
+        <div class="field-hint" id="provider-hint">SerpAPI is easier to set up; Google CSE has a larger free tier.</div>
+      </div>
+
+      <div id="serp-fields">
+        <div class="field">
+          <label>SerpAPI Key</label>
+          <div class="key-field">
+            <input type="password" id="serp-key" placeholder="Paste your SerpAPI key here">
+            <button class="toggle-vis" onclick="toggleVis('serp-key')" title="Show/hide key">👁</button>
+          </div>
+          <div class="field-hint" id="serp-key-hint">Get a free key at serpapi.com</div>
         </div>
-        <div class="field-hint">Get a free key at serpapi.com — 250 searches/month free</div>
+      </div>
+
+      <div id="google-fields" style="display:none;">
+        <div class="field">
+          <label>Google API Key</label>
+          <div class="key-field">
+            <input type="password" id="google-key" placeholder="Paste your Google API key here">
+            <button class="toggle-vis" onclick="toggleVis('google-key')" title="Show/hide key">👁</button>
+          </div>
+          <div class="field-hint" id="google-key-hint">console.cloud.google.com/apis/credentials</div>
+        </div>
+        <div class="field">
+          <label>Custom Search Engine ID</label>
+          <input type="text" id="google-cse" placeholder="e.g. 017576662512468239146:omuauf_lfve">
+          <div class="field-hint" id="google-cse-hint">programmablesearchengine.google.com</div>
+        </div>
       </div>
 
       <div class="options-row">
@@ -462,7 +489,7 @@
         <div class="field">
           <label>About your quota</label>
           <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; font-size: 12px; font-family: var(--mono); color: var(--muted); line-height: 1.6;">
-            250 free searches/month<br>
+            <span id="quota-text">100 searches/month (SerpAPI free tier)</span><br>
             Duplicates are skipped automatically<br>
             Large CSVs may need multiple runs
           </div>
@@ -491,8 +518,9 @@
 
       <div class="log-box" id="log-box"></div>
 
-      <div style="margin-top: 16px; text-align: right;">
-        <button class="btn-danger" onclick="cancelJob()">Cancel</button>
+      <div style="margin-top: 16px; display: flex; justify-content: flex-end; align-items: center; gap: 16px;">
+        <span class="reset-link" id="progress-reset-link" onclick="resetApp()" style="display:none; margin:0;">← Start a new search</span>
+        <button class="btn-danger" id="cancel-btn" onclick="cancelJob()">Cancel</button>
       </div>
     </div>
   </div>
@@ -536,14 +564,69 @@
 </div>
 
 <script>
-let currentJobId = null;
-let pollInterval  = null;
-let lastLogCount  = 0;
+let currentJobId    = null;
+let pollInterval    = null;
+let lastLogCount    = 0;
+let serverHasSerp   = false;
+let serverHasGoogle = false;
 
 // File drop zone
 const dropZone  = document.getElementById('drop-zone');
 const csvInput  = document.getElementById('csv-input');
 const startBtn  = document.getElementById('start-btn');
+const providerSelect = document.getElementById('api-provider');
+
+function updateProviderUI() {
+  const p = providerSelect.value;
+  document.getElementById('serp-fields').style.display   = p === 'serp'   ? 'block' : 'none';
+  document.getElementById('google-fields').style.display = p === 'google' ? 'block' : 'none';
+  document.getElementById('quota-text').textContent =
+    p === 'google'
+      ? '100 searches/day (Google CSE free tier)'
+      : '100 searches/month (SerpAPI free tier)';
+  checkReady();
+}
+providerSelect.addEventListener('change', updateProviderUI);
+
+// Ask the server whether any API keys are configured in .env so users who
+// already set them don't need to paste a key in the form.
+async function fetchServerKeys() {
+  try {
+    const resp = await fetch('/keys-configured');
+    if (!resp.ok) return;
+    const data = await resp.json();
+    serverHasSerp   = data.serp   === true;
+    serverHasGoogle = data.google === true;
+
+    // Preselect whichever provider is configured server-side (Google wins
+    // when both are set, matching searcher.py's default priority).
+    if (serverHasGoogle) {
+      providerSelect.value = 'google';
+    } else if (serverHasSerp) {
+      providerSelect.value = 'serp';
+    }
+    updateProviderUI();
+
+    if (serverHasSerp) {
+      const i = document.getElementById('serp-key');
+      const h = document.getElementById('serp-key-hint');
+      if (i) i.placeholder = 'Using .env key (optional override)';
+      if (h) h.textContent = 'Using SerpAPI key from your .env file. Paste one here only to override.';
+    }
+    if (serverHasGoogle) {
+      const gk = document.getElementById('google-key');
+      const gh = document.getElementById('google-key-hint');
+      const cs = document.getElementById('google-cse');
+      const ch = document.getElementById('google-cse-hint');
+      if (gk) gk.placeholder = 'Using .env key (optional override)';
+      if (gh) gh.textContent = 'Using Google API key from your .env file. Paste one here only to override.';
+      if (cs) cs.placeholder = 'Using .env value (optional override)';
+      if (ch) ch.textContent = 'Using CSE ID from your .env file.';
+    }
+  } catch (e) { /* best-effort — typed key still works */ }
+  checkReady();
+}
+fetchServerKeys();
 
 csvInput.addEventListener('change', () => {
   if (csvInput.files[0]) {
@@ -558,32 +641,65 @@ csvInput.addEventListener('change', () => {
 ['dragover','dragenter'].forEach(e => dropZone.addEventListener(e, ev => {
   ev.preventDefault(); dropZone.classList.add('dragover');
 }));
-['dragleave','drop'].forEach(e => dropZone.addEventListener(e, ev => {
+dropZone.addEventListener('dragleave', ev => {
   ev.preventDefault(); dropZone.classList.remove('dragover');
-}));
+});
+dropZone.addEventListener('drop', ev => {
+  ev.preventDefault();
+  dropZone.classList.remove('dragover');
+  const files = ev.dataTransfer && ev.dataTransfer.files;
+  if (files && files.length) {
+    // Assign to the hidden file input so the existing change handler fires
+    // and FormData picks it up when startJob() runs.
+    csvInput.files = files;
+    csvInput.dispatchEvent(new Event('change'));
+  }
+});
 
-document.getElementById('api-key').addEventListener('input', checkReady);
+['serp-key', 'google-key', 'google-cse'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('input', checkReady);
+});
 
 function checkReady() {
-  const hasKey  = document.getElementById('api-key').value.trim().length > 10;
+  const provider = providerSelect.value;
+  let hasKey;
+  if (provider === 'serp') {
+    const k = document.getElementById('serp-key').value.trim();
+    hasKey = k.length > 10 || serverHasSerp;
+  } else {
+    const gk = document.getElementById('google-key').value.trim();
+    const cs = document.getElementById('google-cse').value.trim();
+    // Google needs BOTH a key and a CSE id. Allow either to come from .env.
+    const keyOk = gk.length > 10 || serverHasGoogle;
+    const cseOk = cs.length > 0  || serverHasGoogle;
+    hasKey = keyOk && cseOk;
+  }
   const hasFile = csvInput.files && csvInput.files[0];
   startBtn.disabled = !(hasKey && hasFile);
 }
 
-function toggleKeyVis() {
-  const inp = document.getElementById('api-key');
+function toggleVis(id) {
+  const inp = document.getElementById(id);
+  if (!inp) return;
   inp.type = inp.type === 'password' ? 'text' : 'password';
 }
 
 async function startJob() {
   hideError();
-  const apiKey       = document.getElementById('api-key').value.trim();
+  const provider     = providerSelect.value;
+  const serpKey      = document.getElementById('serp-key').value.trim();
+  const googleKey    = document.getElementById('google-key').value.trim();
+  const googleCse    = document.getElementById('google-cse').value.trim();
   const maxCandidates= document.getElementById('max-candidates').value;
   const file         = csvInput.files[0];
-  if (!file || !apiKey) return;
+  if (!file) return;
 
   const fd = new FormData();
-  fd.append('api_key', apiKey);
+  fd.append('api_provider', provider);
+  fd.append('serp_key',     serpKey);
+  fd.append('google_key',   googleKey);
+  fd.append('google_cse',   googleCse);
   fd.append('max_candidates', maxCandidates);
   fd.append('csv_file', file);
 
@@ -608,8 +724,21 @@ async function startJob() {
 
 async function pollStatus() {
   if (!currentJobId) return;
-  const resp = await fetch(`/status/${currentJobId}?since=${lastLogCount}`);
-  const job  = await resp.json();
+  let resp;
+  try {
+    resp = await fetch(`/status/${currentJobId}?since=${lastLogCount}`);
+  } catch (e) {
+    // Transient network hiccup — keep polling; server may come back.
+    return;
+  }
+  if (!resp.ok) {
+    // Job no longer exists (server restart, eviction, bad id). Stop polling
+    // and tell the user instead of silently appearing stuck.
+    clearInterval(pollInterval);
+    handleJobLost();
+    return;
+  }
+  const job = await resp.json();
 
   // Update progress bar
   const pct = job.total > 0 ? Math.round((job.processed / job.total) * 100) : 0;
@@ -641,13 +770,31 @@ async function pollStatus() {
     badge.classList.remove('pulsing');
     badge.textContent = 'ERROR';
     showError(job.error || 'An unknown error occurred.');
+    showProgressReset();
   } else if (job.status === 'cancelled') {
     clearInterval(pollInterval);
     const badge = document.getElementById('status-badge');
     badge.className = 'status-badge badge-cancelled';
     badge.classList.remove('pulsing');
     badge.textContent = 'CANCELLED';
+    showProgressReset();
   }
+}
+
+function showProgressReset() {
+  const cancelBtn = document.getElementById('cancel-btn');
+  if (cancelBtn) cancelBtn.style.display = 'none';
+  const resetLink = document.getElementById('progress-reset-link');
+  if (resetLink) resetLink.style.display = 'inline-block';
+}
+
+function handleJobLost() {
+  const badge = document.getElementById('status-badge');
+  badge.className = 'status-badge badge-error';
+  badge.classList.remove('pulsing');
+  badge.textContent = 'SESSION LOST';
+  showError('Job is no longer available — the server may have restarted. Start a new search.');
+  showProgressReset();
 }
 
 function showResults(job) {
@@ -702,8 +849,13 @@ function showResults(job) {
 
 async function cancelJob() {
   if (!currentJobId) return;
-  await fetch(`/cancel/${currentJobId}`, { method: 'POST' });
-  clearInterval(pollInterval);
+  const btn = document.getElementById('cancel-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Cancelling…'; }
+  try {
+    await fetch(`/cancel/${currentJobId}`, { method: 'POST' });
+  } catch (e) { /* poll will still surface the final state once the worker stops */ }
+  // Intentionally do NOT clearInterval — let pollStatus see status=cancelled
+  // and update the badge + reveal the reset link.
 }
 
 function resetApp() {
@@ -717,13 +869,27 @@ function resetApp() {
   document.getElementById('progress-bar').style.width = '0%';
   document.getElementById('log-box').innerHTML = '';
   document.getElementById('preview-grid').innerHTML = '';
-  startBtn.disabled = true;
+  // Clear any typed-in key overrides (server-side .env values are unaffected)
+  ['serp-key', 'google-key', 'google-cse'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
   startBtn.textContent = 'Find Images';
   const badge = document.getElementById('status-badge');
   badge.className = 'status-badge badge-running pulsing';
   badge.textContent = 'SEARCHING';
+  // Restore the progress card's default action state for next run
+  const cancelBtn = document.getElementById('cancel-btn');
+  if (cancelBtn) {
+    cancelBtn.style.display = '';
+    cancelBtn.disabled = false;
+    cancelBtn.textContent = 'Cancel';
+  }
+  const resetLink = document.getElementById('progress-reset-link');
+  if (resetLink) resetLink.style.display = 'none';
   showSection('setup');
   hideError();
+  checkReady();  // re-evaluate disabled state against serverHasKeys
 }
 
 function showSection(name) {

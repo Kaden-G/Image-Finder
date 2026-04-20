@@ -10,3 +10,7 @@ __pycache__/
 *.xlsx
 *.xls
 !/.env.example
+
+# Local editor / agent config
+.claude/
+.windsurf/

@@ -127,13 +127,18 @@ def find_image_candidates(manufacturer: str, description: str,
                           delay: float = 1.0,
                           google_key: str | None = None,
                           google_cse: str | None = None,
-                          serp_key: str | None = None) -> tuple[list[dict], str]:
+                          serp_key: str | None = None,
+                          prefer: str | None = None) -> tuple[list[dict], str]:
     """
     Returns (candidates, query_used).
     Tries each query strategy in order until candidates are found.
+
     Credentials default to env vars when not passed — callers that receive
     user-supplied keys (e.g. the web UI) should pass them explicitly instead
     of mutating os.environ, which would leak across concurrent jobs.
+
+    `prefer` ('google' or 'serp') forces a provider when both are configured;
+    without it we fall back to Google > SerpAPI priority for CLI compatibility.
     """
     google_key = google_key or os.getenv('GOOGLE_API_KEY')
     google_cse = google_cse or os.getenv('GOOGLE_CSE_ID')
@@ -142,7 +147,17 @@ def find_image_candidates(manufacturer: str, description: str,
     has_google = _valid_key(google_key) and _valid_key(google_cse)
     has_serp = _valid_key(serp_key)
 
-    if not has_google and not has_serp:
+    # Resolve provider: explicit `prefer` wins if that provider's keys exist,
+    # otherwise fall back to Google-first priority.
+    if prefer == 'serp' and has_serp:
+        use_google = False
+    elif prefer == 'google' and has_google:
+        use_google = True
+    elif has_google:
+        use_google = True
+    elif has_serp:
+        use_google = False
+    else:
         raise EnvironmentError(
             "No search API configured. Set GOOGLE_API_KEY + GOOGLE_CSE_ID "
             "or SERPAPI_KEY in your .env file."
@@ -152,7 +167,7 @@ def find_image_candidates(manufacturer: str, description: str,
 
     for i, query in enumerate(queries):
         logger.info(f"Searching: {query}")
-        if has_google:
+        if use_google:
             results = search_google_cse(query, google_key, google_cse, max_candidates * 2)
         else:
             results = search_serpapi(query, serp_key, max_candidates * 2)
