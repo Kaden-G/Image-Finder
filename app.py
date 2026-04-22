@@ -18,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 from flask import Flask, after_this_request, jsonify, render_template, request, send_file
+from werkzeug.utils import secure_filename
 
 # Make sure sibling modules are importable
 sys.path.insert(0, str(Path(__file__).parent))
@@ -303,6 +304,11 @@ def start_job():
     images_dir = output_dir / 'images'
     images_dir.mkdir(parents=True, exist_ok=True)
 
+    # Remember the uploaded filename so downloads can be named after it
+    # (`Sunnyvale_Assets_with-images_<job_id>.csv` instead of always `results.csv`).
+    # secure_filename also strips path separators and unsafe chars.
+    original_name = secure_filename(csv_file.filename or '') or 'upload.csv'
+
     with JOBS_LOCK:
         JOBS[job_id] = {
             'status': 'starting',
@@ -313,6 +319,7 @@ def start_job():
             'total_rows': len(rows),
             'preview': [],
             'cancelled': False,
+            'original_filename': original_name,
         }
 
     thread = threading.Thread(
@@ -355,6 +362,20 @@ def cancel_job(job_id):
     return jsonify({'ok': True})
 
 
+def _download_name(job: dict, job_id: str, suffix: str, ext: str) -> str:
+    """Build a download filename like `<original-stem>_<suffix>_<job_id>.<ext>`.
+    Keeps repeated downloads distinguishable in the user's Downloads folder.
+    """
+    stem = Path(job.get('original_filename', '')).stem or 'asset-image-finder'
+    return f"{stem}_{suffix}_{job_id}.{ext}"
+
+
+def _no_store(response):
+    """Prevent the browser from caching a download response."""
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @app.route('/download/csv/<job_id>')
 def download_csv(job_id):
     with JOBS_LOCK:
@@ -362,7 +383,11 @@ def download_csv(job_id):
     path = job.get('results_csv')
     if not path or not Path(path).exists():
         return 'File not found', 404
-    return send_file(path, as_attachment=True, download_name='results.csv')
+    return _no_store(send_file(
+        path,
+        as_attachment=True,
+        download_name=_download_name(job, job_id, 'with-images', 'csv'),
+    ))
 
 
 @app.route('/download/images/<job_id>')
@@ -400,8 +425,12 @@ def download_images(job_id):
             pass  # may be briefly held by Windows; OS will reclaim
         return response
 
-    return send_file(tmp_name, as_attachment=True, download_name='images.zip',
-                     mimetype='application/zip')
+    return _no_store(send_file(
+        tmp_name,
+        as_attachment=True,
+        download_name=_download_name(job, job_id, 'images', 'zip'),
+        mimetype='application/zip',
+    ))
 
 
 @app.route('/image/<job_id>/<filename>')
