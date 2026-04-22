@@ -31,23 +31,21 @@ def fit_image(img_path: Path, max_w: int, max_h: int) -> tuple[int, int]:
     return int(w * ratio), int(h * ratio)
 
 
-def main():
-    parser = argparse.ArgumentParser(description='Convert results CSV + images to Excel with embedded images.')
-    parser.add_argument('--csv',    default='output/results.csv',              help='Path to results.csv')
-    parser.add_argument('--images', default='output/images',                   help='Path to images folder')
-    parser.add_argument('--out',    default='output/assets_with_images.xlsx',  help='Output .xlsx path')
-    args = parser.parse_args()
+def build_xlsx(csv_path: Path, images_dir: Path, output_path: Path) -> tuple[int, int]:
+    """Render `csv_path` + `images_dir` into a styled .xlsx at `output_path`.
 
-    csv_path    = Path(args.csv)
-    images_dir  = Path(args.images)
-    output_path = Path(args.out)
+    Returns (total_rows, found_count). Raises FileNotFoundError if inputs are
+    missing and ValueError if the CSV has no data rows. Callers (CLI + web UI)
+    wrap this in their own error handling.
+    """
+    csv_path    = Path(csv_path)
+    images_dir  = Path(images_dir)
+    output_path = Path(output_path)
 
     if not csv_path.exists():
-        print(f"Error: CSV not found: {csv_path}")
-        return
+        raise FileNotFoundError(f"CSV not found: {csv_path}")
     if not images_dir.exists():
-        print(f"Error: Images folder not found: {images_dir}")
-        return
+        raise FileNotFoundError(f"Images folder not found: {images_dir}")
 
     # Read CSV
     with open(csv_path, newline='', encoding='utf-8') as f:
@@ -56,8 +54,7 @@ def main():
         fieldnames = reader.fieldnames or []
 
     if not rows:
-        print("Error: CSV is empty")
-        return
+        raise ValueError("CSV is empty")
 
     wb = Workbook()
     ws = wb.active
@@ -180,11 +177,28 @@ def main():
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(str(output_path))
-    print(f"Done. Saved to: {output_path}")
-    print(f"Rows written: {len(rows)}")
     found = sum(1 for r in rows if r.get('status') == 'found')
-    print(f"Images embedded: {found}/{len(rows)}")
+    return len(rows), found
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Convert results CSV + images to Excel with embedded images.')
+    parser.add_argument('--csv',    default='output/results.csv',              help='Path to results.csv')
+    parser.add_argument('--images', default='output/images',                   help='Path to images folder')
+    parser.add_argument('--out',    default='output/assets_with_images.xlsx',  help='Output .xlsx path')
+    args = parser.parse_args()
+
+    try:
+        total, found = build_xlsx(Path(args.csv), Path(args.images), Path(args.out))
+    except (FileNotFoundError, ValueError) as e:
+        print(f"Error: {e}")
+        return 1
+    print(f"Done. Saved to: {args.out}")
+    print(f"Rows written: {total}")
+    print(f"Images embedded: {found}/{total}")
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    import sys
+    sys.exit(main())

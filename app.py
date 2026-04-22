@@ -24,6 +24,7 @@ from werkzeug.utils import secure_filename
 sys.path.insert(0, str(Path(__file__).parent))
 from cache import ImageCache
 from common import clean_manufacturer, load_csv_from_bytes, deduplicate
+from csv_to_xlsx import build_xlsx
 from image_handler import download_image, make_filename, process_image
 from searcher import find_image_candidates
 
@@ -430,6 +431,56 @@ def download_images(job_id):
         as_attachment=True,
         download_name=_download_name(job, job_id, 'images', 'zip'),
         mimetype='application/zip',
+    ))
+
+
+@app.route('/download/xlsx/<job_id>')
+def download_xlsx(job_id):
+    """Build an .xlsx with embedded images on-demand from this job's
+    results.csv + images/ folder. Generating lazily keeps run_job fast
+    and avoids openpyxl's per-row memory overhead for users who only
+    want the raw CSV + ZIP.
+    """
+    with JOBS_LOCK:
+        job = JOBS.get(job_id, {})
+    csv_path = job.get('results_csv')
+    images_dir = job.get('images_dir')
+    if not csv_path or not Path(csv_path).exists():
+        return 'Results CSV not found', 404
+    if not images_dir or not Path(images_dir).exists():
+        return 'Images folder not found', 404
+
+    tmp = tempfile.NamedTemporaryFile(suffix='.xlsx', delete=False)
+    tmp_name = tmp.name
+    tmp.close()
+    try:
+        build_xlsx(Path(csv_path), Path(images_dir), Path(tmp_name))
+    except (FileNotFoundError, ValueError) as e:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        return f'Could not build workbook: {e}', 500
+    except Exception as e:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        return f'Workbook generation failed: {e}', 500
+
+    @after_this_request
+    def _cleanup_xlsx(response):
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass  # Windows may briefly hold the handle; OS will reclaim
+        return response
+
+    return _no_store(send_file(
+        tmp_name,
+        as_attachment=True,
+        download_name=_download_name(job, job_id, 'with-images', 'xlsx'),
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     ))
 
 

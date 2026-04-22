@@ -549,6 +549,9 @@
         <a class="btn-secondary" id="dl-csv" href="#" download>
           ⬇ Download results.csv
         </a>
+        <a class="btn-secondary" id="dl-xlsx" href="#" download title="Excel workbook with embedded images, one per row">
+          ⬇ Download .xlsx (with images)
+        </a>
         <a class="btn-secondary" id="dl-images" href="#" download>
           ⬇ Download images.zip
         </a>
@@ -805,6 +808,7 @@ function showResults(job) {
   document.getElementById('stat-missed').textContent = job.total_rows - job.found;
 
   document.getElementById('dl-csv').href    = `/download/csv/${currentJobId}`;
+  document.getElementById('dl-xlsx').href   = `/download/xlsx/${currentJobId}`;
   document.getElementById('dl-images').href = `/download/images/${currentJobId}`;
 
   const grid = document.getElementById('preview-grid');
